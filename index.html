@@ -51,6 +51,8 @@ header .in{max-width:1040px;margin:0 auto}
 h1{font-size:30px;margin:0;font-weight:800;letter-spacing:.5px;background:linear-gradient(90deg,#7dd3fc,#fff);-webkit-background-clip:text;background-clip:text;color:transparent}
 .place{font:inherit;font-size:19px;font-weight:700;color:#fff;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);border-radius:999px;padding:5px 14px 5px 12px;margin-top:6px;cursor:pointer;display:inline-flex;align-items:center;gap:8px;min-height:40px}
 .place svg{flex:none}
+.wa{display:inline-flex;align-items:center;gap:6px;vertical-align:top;margin:6px 8px 0 0;min-height:40px;padding:5px 14px;border-radius:999px;background:#25d366;color:#fff;font-weight:700;font-size:15px;text-decoration:none;box-shadow:0 2px 10px rgba(37,211,102,.35)}
+.wa:active{transform:scale(.97)}
 .place .chev{font-size:12px;color:#8fb0d3}
 .search{margin-top:10px;max-width:420px}
 .search input{font:inherit;font-size:16px;width:100%;background:#0a1626;color:#fff;border:1.5px solid #2f5d93;border-radius:12px;padding:10px 12px;outline:none}
@@ -153,6 +155,7 @@ header{padding-top:calc(22px + env(safe-area-inset-top))}
 </style></head><body>
 <header><div class="in"><div class="brand"><h1>MeteoGram</h1><span class="by">by R.H.pro</span></div>
 <button class="place" id="placeBtn" aria-expanded="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="#f87171"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg><span id="pl"></span><span class="chev">▼ החלף</span></button>
+<a class="wa" id="wa" href="#" target="_blank" rel="noopener" aria-label="שיתוף בווטסאפ"><svg width="18" height="18" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.3a.5.5 0 0 0 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.4.8 3.2.7a2.8 2.8 0 0 0 1.8-1.3 2.3 2.3 0 0 0 .2-1.3c-.1-.1-.3-.2-.6-.3z"/></svg>שתף</a>
 <div class="search" id="search" hidden><input id="q" type="search" placeholder="הקלד שם יישוב…" autocomplete="off"><div class="res" id="res"></div></div>
 <div class="meta" id="meta"></div><div class="kpis" id="kpis"></div></div></header>
 <div class="wrap"><p class="err" id="errbox" hidden></p>
@@ -168,7 +171,7 @@ header{padding-top:calc(22px + env(safe-area-inset-top))}
 </div>
 <script>
 (function(){
-var D,S=[],N=0,REL=7,onMap={},selDay=0,anim=true;
+var D,S=[],N=0,REL=7,onMap={},selDay=0,anim=true,SHARE_URL='https://sdotcams-spec.github.io/meteogram/';
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 function $(id){return document.getElementById(id);}
 var panels=document.querySelectorAll('.wrap .panel');
@@ -263,6 +266,19 @@ function kpis(A){
   var k=function(v,t){return '<div class="kpi"><b>'+f(v)+' <small>מ"מ</small></b><span>'+t+'</span></div>';};
   $('kpis').innerHTML=k(sum(av.slice(0,3)),'צפוי ב־3 ימים')+k(sum(av.slice(0,REL)),'צפוי ב־'+REL+' ימים')+k(sum(av),'צפוי ב־'+N+' ימים')+
    '<div class="kpi"><b>'+((av[wi]||0)>=0.5?esc(dl(wi)):'יבש')+'</b><span>'+((av[wi]||0)>=0.5?'הכי גשום · '+f(av[wi])+' מ"מ':'לא צפוי גשם משמעותי')+'</span></div>';
+  shareLink(A,av,wi);
+}
+
+// ---- שיתוף בווטסאפ: הודעה מוכנה עם סיכום + קישור לאפליקציה על אותו יישוב ----
+function shareLink(A,av,wi){
+  var url=SHARE_URL+'?place='+encodeURIComponent(D.place)+'&lat='+(+D.lat).toFixed(4)+'&lon='+(+D.lon).toFixed(4);
+  var t='🌧️ תחזית גשם – '+D.place+'\n'+
+    '• 3 ימים: '+f(sum(av.slice(0,3)))+' מ"מ\n'+
+    '• '+REL+' ימים: '+f(sum(av.slice(0,REL)))+' מ"מ\n'+
+    '• '+N+' ימים: '+f(sum(av))+' מ"מ\n'+
+    ((av[wi]||0)>=0.5?'☔ היום הגשום ביותר: '+wd(wi)+' '+dm(wi)+' ('+f(av[wi])+' מ"מ)\n':'☀️ לא צפוי גשם משמעותי\n')+
+    'ממוצע של '+A.length+' מודלים · MeteoGram\n'+url;
+  $('wa').href='https://wa.me/?text='+encodeURIComponent(t);
 }
 
 // עקומה חלקה דרך נקודות; maxY (אופציונלי) מונע מהעקומה לרדת מתחת לקו האפס
@@ -430,8 +446,12 @@ $('tbl').addEventListener('click',function(e){var tr=e.target.closest('tbody tr'
 
 function render(){var A=act();chips();kpis(A);draw();table();}
 var lw=0,ro=new ResizeObserver(function(){var w=$('svg').clientWidth;if(w!==lw){lw=w;draw();}});ro.observe($('svg'));
-var D0=null,saved=store('place');
-if(D0){setData(D0);if(saved&&saved.name&&(saved.lat!==D0.lat||saved.lon!==D0.lon))loadPlace(saved);}
-else loadPlace(saved&&saved.name?saved:window.DEFAULT_PLACE); // גרסת האפליקציה (PWA): הנתונים נטענים בדפדפן
+// יישוב מקישור ששותף (?place=..&lat=..&lon=..) קודם ליישוב השמור; הוא מוצג בלי להחליף את הבחירה השמורה
+var D0=null,saved=store('place'),shared=null;
+try{var qp=new URLSearchParams(location.search),la=parseFloat(qp.get('lat')),lo=parseFloat(qp.get('lon'));
+  if(isFinite(la)&&isFinite(lo)&&Math.abs(la)<=90&&Math.abs(lo)<=180)shared={name:(qp.get('place')||'מיקום ששותף').slice(0,80),lat:la,lon:lo};}catch(e){}
+var start=shared||(saved&&saved.name?saved:null);
+if(D0){setData(D0);if(start&&(start.lat!==D0.lat||start.lon!==D0.lon))loadPlace(start);}
+else loadPlace(start||window.DEFAULT_PLACE); // גרסת האפליקציה (PWA): הנתונים נטענים בדפדפן
 })();
 </script><script>if('serviceWorker' in navigator)window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js');});</script></body></html>
