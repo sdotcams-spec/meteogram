@@ -14,7 +14,7 @@
 <script>
 window.DEFAULT_PLACE={"name":"קיבוץ חולדה","lat":31.833,"lon":34.883,"id":294674};
 (function(){
-var MODELS=[["ecmwf_ifs025","אירופי","ECMWF","#60a5fa",true,"ecmwf_ifs025"],["gfs_seamless","אמריקאי","GFS","#f87171",true,"ncep_gfs025"],["icon_seamless","גרמני","ICON","#4ade80",true,"dwd_icon"],["gem_seamless","קנדי","GEM","#22d3ee",true,"cmc_gem_gdps_15km"],["ukmo_seamless","בריטי","UKMO","#c084fc",false,"ukmo_global_deterministic_10km"],["meteofrance_seamless","צרפתי","Météo-France","#fb923c",false,"meteofrance_arpege_world025"]],DAYS=16,REL=7;
+var MODELS=[["ecmwf_ifs025","אירופי","ECMWF","#60a5fa",true,"ecmwf_ifs025"],["gfs_seamless","אמריקאי","GFS","#f87171",true,"ncep_gfs025"],["icon_seamless","גרמני","ICON","#4ade80",true,"dwd_icon"],["gem_seamless","קנדי","GEM","#22d3ee",true,"cmc_gem_gdps_15km"],["ukmo_seamless","בריטי","UKMO","#c084fc",false,"ukmo_global_deterministic_10km"],["meteofrance_seamless","צרפתי","Météo-France","#fb923c",false,"meteofrance_arpege_world025"],["ecmwf_aifs025_single","אירופי AI","AIFS","#facc15",true,"ecmwf_aifs025_single"],["jma_seamless","יפני","JMA","#f472b6",false,"jma_gsm"]],DAYS=16,REL=7;
 function now(){var p={};new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Jerusalem',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}).formatToParts(new Date()).forEach(function(x){p[x.type]=x.value;});return p.day+'/'+p.month+'/'+p.year+' '+p.hour+':'+p.minute;}
 var api={
   getForecast:function(lat,lon,name){
@@ -450,17 +450,19 @@ function table(){
   var cum=mode==='cum',av=avgs(A),avR=runOf(av.map(function(v){return v||0;}));
   var col=A.map(function(s){return cum?runOf(s.p):s.p;}),avC=cum?avR:av;
   var mx=cum?Math.max.apply(null,col.map(function(c){return Math.max.apply(null,c.filter(ok).concat([1]));})):20;
-  var h='<thead><tr><th>יום</th>';
+  // סדר עמודות: יום | ממוצע | המודלים (הממוצע ליד היום, כדי שייראה גם בטלפון צר)
+  var h='<thead><tr><th>יום</th><th>ממוצע</th>';
   A.forEach(function(s){h+='<th><i style="background:'+s.color+';box-shadow:0 0 6px '+s.color+'"></i>'+esc(s.name)+'</th>';});
-  h+='<th>ממוצע</th></tr></thead><tbody>';
+  h+='</tr></thead><tbody>';
   for(var i=0;i<N;i++){
     h+='<tr data-i="'+i+'" class="'+(i>=REL?'far':'')+(i===REL?' sep':'')+'"><td class="d">'+(i===0?'היום':i===1?'מחר':esc(wd(i).replace('יום ','')))+'<small>'+dm(i)+'</small></td>';
+    h+='<td class="av">'+f(avC[i])+'</td>';
     col.forEach(function(c){h+=heat(c[i],mx);});
-    h+='<td class="av">'+f(avC[i])+'</td></tr>';
+    h+='</tr>';
   }
-  h+='</tbody><tfoot><tr class="tot"><td>סה"כ</td>';
+  h+='</tbody><tfoot><tr class="tot"><td>סה"כ</td><td>'+f(sum(av))+'</td>';
   A.forEach(function(s){h+='<td style="color:'+s.color+'">'+f(sum(s.p))+'<small style="display:block;font-size:10.5px;font-weight:400;color:#5c7391">'+cnt(s)+' ימים</small></td>';});
-  $('tbl').innerHTML=h+'<td>'+f(sum(av))+'</td></tr></tfoot>';
+  $('tbl').innerHTML=h+'</tr></tfoot>';
   $('tnote').textContent=cum?'כל משבצת = כמה גשם הצטבר לפי אותו מודל מהיום ועד אותו יום. "—" = המודל לא מגיע ליום הזה.':'כל משבצת = כמות הגשם הצפויה באותו יום לפי אותו מודל.';
   markRow();
 }
