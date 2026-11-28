@@ -189,6 +189,18 @@ header{padding-top:calc(22px + env(safe-area-inset-top))}
 var D,S=[],N=0,REL=7,onMap={},selDay=0,anim=true,SHARE_URL='https://sdotcams-spec.github.io/meteogram/',SHORT_URL='https://tinyurl.com/meteogram-app',DEFAULT_ID=294674,curId=null,shareText='';
 var MOBILE=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent),IOS=/iPhone|iPad|iPod/i.test(navigator.userAgent);
 var IS_PWA=!!window.DEFAULT_PLACE; // true בגרסת האפליקציה (GitHub), false בדף של גוגל
+var STANDALONE=(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone===true;
+// ---- סטטיסטיקה אנונימית (GoatCounter): בלי עוגיות ובלי מידע אישי ----
+// path = מה נספר. event=true → נספר כ"אירוע" (התקנה, שיתוף, יישוב) ולא ככניסה
+function track(path,title,event){
+  try{
+    var h=location.hostname;if(location.protocol==='file:'||h==='localhost'||h==='127.0.0.1')return; // לא סופרים בדיקות
+    var u='https://meteogrambyrhpro.goatcounter.com/count?p='+encodeURIComponent(path)+'&t='+encodeURIComponent(title||path)+(event?'&e=true':'')+
+      '&r='+encodeURIComponent(IS_PWA?document.referrer:'')+'&s='+screen.width+','+screen.height+','+(window.devicePixelRatio||1)+'&rnd='+Math.random().toString(36).slice(2);
+    if(navigator.sendBeacon&&navigator.sendBeacon(u))return;
+    new Image().src=u;
+  }catch(e){}
+}
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 function $(id){return document.getElementById(id);}
 var panels=document.querySelectorAll('.wrap .panel');
@@ -221,6 +233,7 @@ function loadPlace(pl){
 // ---- בחירת יישוב ----
 function recent(){return store('recent')||[];}
 function choose(pl){
+  track('place/'+pl.name,'יישוב: '+pl.name,true);
   store('place',pl);
   var r=recent().filter(function(x){return x.name!==pl.name;});r.unshift(pl);store('recent',r.slice(0,5));
   toggleSearch(false);loadPlace(pl);
@@ -474,6 +487,7 @@ function render(){var A=act();chips();kpis(A);draw();table();}
 var lw=0,ro=new ResizeObserver(function(){var w=$('svg').clientWidth;if(w!==lw){lw=w;draw();}});ro.observe($('svg'));
 // בטלפון בלי ווטסאפ: אם הדף לא הוסתר תוך רגע וחצי, פותחים את תפריט השיתוף של הטלפון
 $('wa').addEventListener('click',function(){
+  track('share','שיתוף בווטסאפ',true);
   if(!MOBILE||!navigator.share)return;
   setTimeout(function(){if(document.visibilityState==='visible')navigator.share({text:shareText}).catch(function(){});},1500);
 });
@@ -491,9 +505,10 @@ $('wa').addEventListener('click',function(){
   if(IS_PWA){
     // אנדרואיד (כרום / סמסונג): הדפדפן מאפשר להקפיץ את חלון ההתקנה שלו
     window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();deferred=e;btn.hidden=false;show();});
-    window.addEventListener('appinstalled',hide);
+    window.addEventListener('appinstalled',function(){track('install','התקנת האפליקציה',true);hide();});
     btn.addEventListener('click',function(e){
       e.preventDefault();if(!deferred)return;
+      track('install-click','לחיצה על "התקן"',true);
       deferred.prompt();deferred.userChoice.then(function(){deferred=null;hide();});
     });
     // אייפון: אין חלון התקנה – מסבירים איך
@@ -503,6 +518,7 @@ $('wa').addEventListener('click',function(){
     $('instT').textContent='יש גם אפליקציה! 📲';
     $('instS').textContent='MeteoGram עם אייקון משלה במסך הבית';
     btn.textContent='לאפליקציה';btn.href=SHARE_URL;btn.target='_blank';btn.rel='noopener';
+    btn.addEventListener('click',function(){track('go-to-app','מעבר מקישור גוגל לאפליקציה',true);});
     setTimeout(show,2000);
   }
 })();
@@ -521,5 +537,11 @@ if(sid>0){
 }
 else if(D0){if(start&&(start.lat!==D0.lat||start.lon!==D0.lon))loadPlace(start);}
 else loadPlace(start||window.DEFAULT_PLACE); // גרסת האפליקציה (PWA): הנתונים נטענים בדפדפן
+
+// ספירת כניסה: מאיפה נפתח הדף
+if(STANDALONE)track('/app-icon','פתיחה מהאייקון (אפליקציה מותקנת)');
+else if(IS_PWA)track('/app-web','אפליקציה בדפדפן');
+else track('/google','קישור גוגל');
+if(sid>0||shared)track('opened-shared-link','נפתח מקישור ששותף',true);
 })();
 </script><script>if('serviceWorker' in navigator)window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js');});</script></body></html>
