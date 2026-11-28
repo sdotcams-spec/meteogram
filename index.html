@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html dir="rtl" lang="he"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>METEOGRAM</title>
+<meta name="theme-color" content="#07111f">
+<meta name="description" content="תחזית גשם לפי יישוב – השוואת מודלים ל-16 ימים">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="METEOGRAM">
+<script>
+window.DEFAULT_PLACE={"name":"קיבוץ חולדה","lat":31.833,"lon":34.883};
+(function(){
+var MODELS=[["ecmwf_ifs025","אירופי","ECMWF","#60a5fa",true,"ecmwf_ifs025"],["gfs_seamless","אמריקאי","GFS","#f87171",true,"ncep_gfs025"],["icon_seamless","גרמני","ICON","#4ade80",true,"dwd_icon"],["gem_seamless","קנדי","GEM","#22d3ee",true,"cmc_gem_gdps_15km"],["ukmo_seamless","בריטי","UKMO","#c084fc",false,"ukmo_global_deterministic_10km"],["meteofrance_seamless","צרפתי","Météo-France","#fb923c",false,"meteofrance_arpege_world025"]],DAYS=16,REL=7;
+function now(){var p={};new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Jerusalem',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}).formatToParts(new Date()).forEach(function(x){p[x.type]=x.value;});return p.day+'/'+p.month+'/'+p.year+' '+p.hour+':'+p.minute;}
+var api={
+  getForecast:function(lat,lon,name){
+    var url='https://api.open-meteo.com/v1/forecast?latitude='+lat+'&longitude='+lon+'&daily=precipitation_sum,temperature_2m_max,temperature_2m_min&models='+MODELS.map(function(m){return m[0];}).join(',')+'&timezone=Asia%2FJerusalem&forecast_days='+DAYS;
+    // מתי כל מודל פרסם ריצה חדשה – במקביל לתחזית; כישלון לא מפיל את הדף
+    var metas=Promise.all(MODELS.map(function(m){return fetch("https://api.open-meteo.com/data/{id}/static/meta.json".replace('{id}',m[5])).then(function(r){return r.ok?r.json():null;}).then(function(j){return j?{run:j.last_run_initialisation_time,upd:j.last_run_availability_time}:null;},function(){return null;});}));
+    return fetch(url).then(function(r){if(!r.ok)return {place:name,days:[],series:[],rel:REL,err:'שירות התחזיות החזיר שגיאה '+r.status};return Promise.all([r.json(),metas]).then(function(x){
+      var j=x[0],meta=x[1],dd=j.daily||{};
+      return {place:name,lat:lat,lon:lon,days:dd.time||[],rel:REL,err:'',updated:now(),series:MODELS.map(function(m,k){return {name:m[1],code:m[2],color:m[3],def:m[4],meta:meta[k],p:dd['precipitation_sum_'+m[0]]||[],tx:dd['temperature_2m_max_'+m[0]]||[],tn:dd['temperature_2m_min_'+m[0]]||[]};}).filter(function(s){return s.p.some(function(v){return v!==null;});})};
+    });});
+  },
+  searchPlaces:function(q){
+    return fetch('https://geocoding-api.open-meteo.com/v1/search?count=8&language=he&countryCode=IL&name='+encodeURIComponent(q)).then(function(r){return r.json();}).then(function(j){return (j.results||[]).map(function(p){return {name:p.name,area:p.admin1||'',lat:p.latitude,lon:p.longitude};});});
+  }
+};
+// אותו ממשק כמו google.script.run, כדי שקוד הדף יישאר זהה
+function Runner(s,f){this.s=s||function(){};this.f=f||function(){};}
+Runner.prototype.withSuccessHandler=function(s){return new Runner(s,this.f);};
+Runner.prototype.withFailureHandler=function(f){return new Runner(this.s,f);};
+Object.keys(api).forEach(function(k){Runner.prototype[k]=function(){var me=this;api[k].apply(null,arguments).then(me.s,me.f);};});
+window.google={script:{run:new Runner()}};
+})();
+</script>
+<link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;min-width:0}
+body{margin:0;font:15px/1.5 Heebo,Arial,sans-serif;background:#07111f;color:#e6eef8;-webkit-text-size-adjust:100%}
+button{-webkit-tap-highlight-color:transparent}
+.wrap{max-width:1040px;margin:0 auto;padding:16px 14px 40px}
+header{background:radial-gradient(120% 140% at 90% 0%,#1d4f86 0%,#0d2440 45%,#07111f 100%);padding:22px 16px 18px}
+header .in{max-width:1040px;margin:0 auto}
+h1{font-size:28px;margin:0;font-weight:800;letter-spacing:4px;direction:ltr;text-align:left;background:linear-gradient(90deg,#7dd3fc,#fff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.place{font:inherit;font-size:19px;font-weight:700;color:#fff;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);border-radius:999px;padding:5px 14px 5px 12px;margin-top:6px;cursor:pointer;display:inline-flex;align-items:center;gap:8px;min-height:40px}
+.place svg{flex:none}
+.place .chev{font-size:12px;color:#8fb0d3}
+.search{margin-top:10px;max-width:420px}
+.search input{font:inherit;font-size:16px;width:100%;background:#0a1626;color:#fff;border:1.5px solid #2f5d93;border-radius:12px;padding:10px 12px;outline:none}
+.search input:focus{border-color:#60a5fa}
+.res{margin-top:6px;background:#0a1626;border:1px solid #1f3552;border-radius:12px;overflow:hidden}
+.res:empty{display:none}
+.res button{font:inherit;display:flex;justify-content:space-between;gap:10px;width:100%;text-align:right;background:transparent;border:0;border-bottom:1px solid #1a2d47;color:#e6eef8;padding:11px 12px;cursor:pointer}
+.res button:last-child{border-bottom:0}
+.res button:hover,.res button:focus{background:#13294a}
+.res button small{color:#7d93ad}
+.res .lbl{font-size:12px;color:#7d93ad;padding:8px 12px 2px}
+.meta{font-size:13px;color:#8fb0d3;margin-top:6px}
+body.loading .wrap,body.loading .kpis{opacity:.35;pointer-events:none;transition:opacity .2s}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:16px}
+.kpi{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:12px 14px;backdrop-filter:blur(4px)}
+.kpi b{display:block;font-size:26px;font-weight:800;line-height:1.15}
+.kpi b small{font-size:14px;font-weight:500;color:#8fb0d3}
+.kpi span{font-size:12.5px;color:#8fb0d3}
+.panel{background:#0e1c30;border:1px solid #1a2d47;border-radius:16px;padding:16px;margin-bottom:14px}
+h2{font-size:16px;margin:0 0 12px;font-weight:700}
+h2 small{font-weight:400;color:#7d93ad;font-size:12.5px;margin-right:6px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{font:inherit;font-size:14px;display:flex;align-items:center;gap:7px;border:1.5px solid #2a3f5c;background:transparent;color:#7d93ad;border-radius:999px;padding:7px 14px;cursor:pointer;min-height:40px;transition:all .15s}
+.chip:not(.all){flex-direction:column;align-items:stretch;gap:1px;border-radius:14px;padding:5px 12px 6px}
+.chip .upd{font-size:11px;line-height:1.3;color:#6b85a3;white-space:nowrap;text-align:center}
+.chip.on .upd{color:#a9c1db}
+.chip .upd.old{color:#fbbf24}
+.chip .nm{display:flex;align-items:center;justify-content:center;gap:7px}
+.chip i{width:10px;height:10px;border-radius:50%;background:#2a3f5c;flex:none}
+.chip small{color:#5c7391}
+.chip.on{color:#fff;border-color:var(--c);background:color-mix(in srgb,var(--c) 16%,transparent);box-shadow:0 0 12px color-mix(in srgb,var(--c) 30%,transparent)}
+.chip.on i{background:var(--c);box-shadow:0 0 6px var(--c)}
+.chip.all{border-style:dashed}
+.figscroll{overflow-x:auto;direction:ltr;margin:0 -16px;padding:0 16px;-webkit-overflow-scrolling:touch;scrollbar-width:thin;scrollbar-color:#2a3f5c transparent}
+.fig{position:relative;height:440px}
+.fig svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.hint{display:none;font-size:12.5px;color:#7d93ad;text-align:center;margin-top:4px}
+.hint.show{display:block}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12.5px;color:#8fb0d3;margin-top:8px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend b{display:inline-block;width:16px;height:3px;border-radius:2px}
+.day{margin-top:14px;background:#0a1626;border:1px solid #1f3552;border-radius:12px;padding:8px 0 12px}
+.dnav{display:flex;align-items:center;justify-content:space-between;gap:8px;direction:ltr;padding:0 8px 6px}
+.dnav>button{font:inherit;font-size:22px;line-height:1;width:38px;height:38px;flex:none;border-radius:50%;border:1px solid #2a3f5c;background:#0e1c30;color:#e6eef8;cursor:pointer}
+.dnav>button:disabled{opacity:.3;cursor:default}
+.dots{display:flex;flex-wrap:wrap;justify-content:center;gap:5px}
+.dots button{width:8px;height:8px;padding:0;border:0;border-radius:50%;background:#2a3f5c;cursor:pointer;transition:all .2s}
+.dots button.far{background:#1c2c42}
+.dots button.on{width:20px;border-radius:4px;background:#60a5fa}
+.days{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;direction:ltr;scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
+.days::-webkit-scrollbar{display:none}
+.dc{flex:0 0 100%;scroll-snap-align:start;scroll-snap-stop:always;direction:rtl;padding:0 14px}
+.dc .h{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
+.day .h b{font-size:17px;font-weight:800}
+.day .h span{font-size:13px;color:#8fb0d3}
+.day .g{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:6px 16px;margin-top:8px;font-size:14px}
+.day .g div{display:flex;justify-content:space-between;gap:8px;border-bottom:1px dashed #1f3552;padding:3px 0}
+.day .g i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-left:6px}
+.bar{transform-box:fill-box;transform-origin:50% 100%}
+.anim .bar{animation:grow .7s cubic-bezier(.2,.8,.2,1) both}
+@keyframes grow{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+@media(prefers-reduced-motion:reduce){.anim .bar{animation:none}}
+.scroll{overflow-x:auto;margin:0 -16px;padding:0 16px;-webkit-overflow-scrolling:touch}
+table{width:100%;border-collapse:separate;border-spacing:0;font-size:14px}
+th,td{padding:8px 8px;text-align:center;border-bottom:1px solid #1a2d47;white-space:nowrap}
+th{font-size:12px;color:#8fb0d3;font-weight:500;vertical-align:bottom}
+th small{display:block;color:#5c7391}
+th i{display:block;width:9px;height:9px;border-radius:50%;margin:0 auto 4px}
+th:first-child,td:first-child{position:sticky;right:0;z-index:1;background:#0e1c30;text-align:right}
+td.d{font-weight:500}
+td.d small{color:#5c7391;margin-right:4px}
+td.av{font-weight:700}
+.th2{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px}
+.th2 h2{margin:0}
+.seg{display:flex;background:#0a1626;border:1px solid #1f3552;border-radius:999px;padding:3px}
+.seg button{font:inherit;font-size:13.5px;border:0;background:transparent;color:#8fb0d3;padding:6px 14px;border-radius:999px;cursor:pointer;min-height:34px}
+.seg button.on{background:#1d4f86;color:#fff;font-weight:700}
+tbody tr{cursor:pointer}
+tbody tr.sel td{box-shadow:inset 0 1px 0 #60a5fa,inset 0 -1px 0 #60a5fa}
+tbody tr.sel td:first-child{background:#13294a}
+tr.far td.d{color:#8fb0d3}
+tr.sep td{border-top:2px dashed #2a3f5c}
+tr.tot td{font-weight:800;border-top:2px solid #2a3f5c;font-size:15px}
+.note{font-size:12.5px;color:#7d93ad;margin:10px 0 0}
+.err{background:#3b1520;color:#fecaca;padding:12px;border-radius:10px}
+@media(max-width:560px){
+  header{padding:16px 12px 14px}
+  h1{font-size:23px;letter-spacing:3px}.place{font-size:17px}
+  .wrap{padding:12px 10px 30px}
+  .panel{padding:14px 12px;border-radius:14px}
+  .figscroll,.scroll{margin:0 -12px;padding:0 12px}
+  .kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}
+  .kpi{padding:9px 11px}.kpi b{font-size:20px}.kpi span{font-size:12px}
+  .chips{gap:6px}.chip{font-size:13px;padding:5px 11px;min-height:36px;gap:6px}.chip:not(.all){gap:0;padding:4px 10px 5px}
+  .fig{height:390px}
+  table{font-size:13px}th,td{padding:7px 5px}
+  .day .g{grid-template-columns:1fr;font-size:13.5px}
+}
+header{padding-top:calc(22px + env(safe-area-inset-top))}
+</style></head><body>
+<header><div class="in"><h1>METEOGRAM</h1>
+<button class="place" id="placeBtn" aria-expanded="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="#f87171"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg><span id="pl"></span><span class="chev">▼ החלף</span></button>
+<div class="search" id="search" hidden><input id="q" type="search" placeholder="הקלד שם יישוב…" autocomplete="off"><div class="res" id="res"></div></div>
+<div class="meta" id="meta"></div><div class="kpis" id="kpis"></div></div></header>
+<div class="wrap"><p class="err" id="errbox" hidden></p>
+<div class="panel"><h2>מודלים להצגה</h2><div class="chips" id="chips"></div></div>
+<div class="panel"><h2 id="ftitle"></h2>
+<div class="figscroll" id="fs"><div class="fig" id="fig"><svg id="svg"></svg></div></div>
+<div class="hint" id="hint">‹ גלול את הגרף לצדדים כדי לראות את כל הימים ›</div>
+<div class="legend"><span><b style="background:#fff;box-shadow:0 2px 0 #38bdf8"></b>ממוצע המודלים ליום (מ"מ)</span><span><b style="background:linear-gradient(90deg,#60a5fa,#f87171,#4ade80);height:8px;opacity:.6"></b>עמודות: כל מודל</span><span><b style="background:linear-gradient(90deg,#fb923c,#f43f5e)"></b>טמפ' מקסימום</span><span><b style="background:#38bdf8"></b>טמפ' מינימום</span><span>הפס התחתון: כמה מודלים צופים גשם</span><span><b style="background:repeating-linear-gradient(90deg,#8fb0d3 0 3px,transparent 3px 6px)"></b>מעבר לקו: תחזית פחות ודאית</span></div>
+<div class="day" id="daybox"><div class="dnav"><button id="dPrev" aria-label="היום הקודם">‹</button><div class="dots" id="dpos"></div><button id="dNext" aria-label="היום הבא">›</button></div><div class="days" id="day"></div></div></div>
+<div class="panel"><div class="th2"><h2>גשם לפי מודל <small>(מ"מ)</small></h2><div class="seg" id="seg"><button data-m="cum" class="on">מצטבר</button><button data-m="day">יומי</button></div></div>
+<p class="note" id="tnote" style="margin:0 0 8px"></p><div class="scroll"><table id="tbl"></table></div>
+<p class="note">לחיצה על יום בגרף או בטבלה מציגה את הפירוט שלו. מקור: Open-Meteo.</p></div>
+</div>
+<script>
+(function(){
+var D,S=[],N=0,REL=7,onMap={},selDay=0,anim=true;
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function $(id){return document.getElementById(id);}
+var panels=document.querySelectorAll('.wrap .panel');
+function store(k,v){try{if(v===undefined)return JSON.parse(localStorage.getItem(k));localStorage.setItem(k,JSON.stringify(v));}catch(e){return null;}}
+
+function setData(d){
+  document.body.classList.remove('loading');
+  $('pl').textContent=d.place||'';
+  var bad=d.err||!d.days.length;
+  $('errbox').hidden=!bad;
+  for(var p=0;p<panels.length;p++)panels[p].hidden=bad;
+  if(bad){$('errbox').textContent=(d.err||'אין נתונים')+'. נסה שוב בעוד כמה דקות או בחר יישוב אחר.';$('kpis').innerHTML='';$('meta').textContent='';return;}
+  D=d;S=d.series;N=d.days.length;REL=Math.min(d.rel||7,N);selDay=0;anim=true;
+  S.forEach(function(s){if(!(s.code in onMap))onMap[s.code]=s.def;});
+  $('meta').textContent=S.length+' מודלים · '+N+' ימים · עודכן '+d.updated;
+  $('ftitle').innerHTML='תחזית ל־'+N+' ימים';
+  $('fig').style.minWidth=(N*46+38)+'px';
+  $('fs').scrollLeft=0;
+  render();
+}
+function loadPlace(pl){
+  document.body.classList.add('loading');
+  $('pl').textContent=pl.name;$('meta').textContent='טוען תחזית…';
+  google.script.run.withSuccessHandler(setData)
+    .withFailureHandler(function(){setData({place:pl.name,days:[],series:[],err:'לא הצלחתי לטעון את התחזית'});})
+    .getForecast(pl.lat,pl.lon,pl.name);
+}
+
+// ---- בחירת יישוב ----
+function recent(){return store('recent')||[];}
+function choose(pl){
+  store('place',pl);
+  var r=recent().filter(function(x){return x.name!==pl.name;});r.unshift(pl);store('recent',r.slice(0,5));
+  toggleSearch(false);loadPlace(pl);
+}
+var found=[];
+function list(arr,label){
+  found=arr;
+  $('res').innerHTML=arr.length?(label?'<div class="lbl">'+label+'</div>':'')+arr.map(function(p,i){return '<button data-i="'+i+'">'+esc(p.name)+'<small>'+esc(p.area||'')+'</small></button>';}).join(''):'';
+}
+function toggleSearch(open){
+  $('search').hidden=!open;$('placeBtn').setAttribute('aria-expanded',open);
+  if(open){$('q').value='';list(recent(),'אחרונים');$('q').focus();}
+}
+$('placeBtn').addEventListener('click',function(){toggleSearch($('search').hidden);});
+var qt;
+$('q').addEventListener('input',function(){
+  var q=this.value.trim();clearTimeout(qt);
+  if(q.length<2){list(recent(),'אחרונים');return;}
+  qt=setTimeout(function(){
+    google.script.run.withSuccessHandler(function(r){if($('q').value.trim()!==q)return;list(r,r.length?'':'');if(!r.length)$('res').innerHTML='<div class="lbl">לא נמצא יישוב בשם הזה</div>';}).searchPlaces(q);
+  },350);
+});
+$('q').addEventListener('keydown',function(e){if(e.key==='Enter'&&found.length)choose(found[0]);if(e.key==='Escape')toggleSearch(false);});
+$('res').addEventListener('click',function(e){var b=e.target.closest('button');if(b)choose(found[+b.dataset.i]);});
+function ok(v){return v!==null&&v!==undefined;}
+function f(v){return !ok(v)?'—':(v<0.1?'0':(Math.round(v*10)/10).toString());}
+function dt(i){return new Date(D.days[i]+'T12:00:00');}
+function dm(i){var t=dt(i);return t.getDate()+'/'+(t.getMonth()+1);}
+function wd(i){return dt(i).toLocaleDateString('he-IL',{weekday:'short'});}
+function dl(i){if(i===0)return 'היום';if(i===1)return 'מחר';return wd(i)+' '+dm(i);}
+function act(){return S.filter(function(s){return onMap[s.code];});}
+function mean(a){a=a.filter(ok);return a.length?a.reduce(function(x,y){return x+y;},0)/a.length:null;}
+function avgOf(key,i,A){return mean(A.map(function(s){return s[key][i];}));}
+function sum(a){return a.reduce(function(x,y){return x+(ok(y)?y:0);},0);}
+function cnt(s){return s.p.filter(ok).length;}
+function avgs(A){return D.days.map(function(_,i){return avgOf('p',i,A);});}
+
+// זמן (שניות מאז 1970) כ"28/11 22:18" בשעון ישראל
+function ftime(sec){if(!sec)return '?';var p={};new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Jerusalem',day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}).formatToParts(new Date(sec*1000)).forEach(function(x){p[x.type]=x.value;});return p.day+'/'+p.month+' '+p.hour+':'+p.minute;}
+function chips(){
+  var allOn=S.every(function(s){return onMap[s.code];});
+  var h='<button class="chip all" id="all">'+(allOn?'נקה הכול':'בחר הכול')+'</button>';
+  S.forEach(function(s,k){
+    var on=!!onMap[s.code],m=s.meta,up='';
+    if(m&&m.upd){var old=Date.now()/1000-m.upd>18*3600;up='<span class="upd'+(old?' old':'')+'" title="ריצת המודל מ־'+ftime(m.run)+' · פורסמה '+ftime(m.upd)+'">עודכן '+ftime(m.upd)+'</span>';}
+    else up='<span class="upd">זמן עדכון לא ידוע</span>';
+    h+='<button class="chip'+(on?' on':'')+'" data-k="'+k+'" style="--c:'+s.color+'" aria-pressed="'+on+'">'+up+'<span class="nm"><i></i>'+esc(s.name)+' <small>'+cnt(s)+' ימ׳</small></span></button>';
+  });
+  $('chips').innerHTML=h;
+}
+$('chips').addEventListener('click',function(e){
+  var b=e.target.closest('button');if(!b)return;
+  if(b.id==='all'){var all=S.every(function(s){return onMap[s.code];});S.forEach(function(s){onMap[s.code]=!all;});}
+  else{var c=S[+b.dataset.k].code;onMap[c]=!onMap[c];}
+  anim=true;render();
+});
+
+function kpis(A){
+  var av=avgs(A),wi=0;
+  av.forEach(function(v,i){if((v||0)>(av[wi]||0))wi=i;});
+  var k=function(v,t){return '<div class="kpi"><b>'+f(v)+' <small>מ"מ</small></b><span>'+t+'</span></div>';};
+  $('kpis').innerHTML=k(sum(av.slice(0,3)),'צפוי ב־3 ימים')+k(sum(av.slice(0,REL)),'צפוי ב־'+REL+' ימים')+k(sum(av),'צפוי ב־'+N+' ימים')+
+   '<div class="kpi"><b>'+((av[wi]||0)>=0.5?esc(dl(wi)):'יבש')+'</b><span>'+((av[wi]||0)>=0.5?'הכי גשום · '+f(av[wi])+' מ"מ':'לא צפוי גשם משמעותי')+'</span></div>';
+}
+
+// עקומה חלקה דרך נקודות; maxY (אופציונלי) מונע מהעקומה לרדת מתחת לקו האפס
+function smooth(pts,maxY){
+  if(pts.length<2)return '';
+  var c=function(y){return (maxY!==undefined?Math.min(y,maxY):y).toFixed(1);};
+  var d='M'+pts[0][0]+','+pts[0][1];
+  for(var i=0;i<pts.length-1;i++){
+    var p0=pts[i-1]||pts[i],p1=pts[i],p2=pts[i+1],p3=pts[i+2]||p2;
+    d+=' C'+(p1[0]+(p2[0]-p0[0])/6).toFixed(1)+','+c(p1[1]+(p2[1]-p0[1])/6)+' '+(p2[0]-(p3[0]-p1[0])/6).toFixed(1)+','+c(p2[1]-(p3[1]-p1[1])/6)+' '+p2[0].toFixed(1)+','+p2[1].toFixed(1);
+  }
+  return d;
+}
+function icon(cx,cy,mm,s){
+  var o='',sun='<circle cx="'+(cx-5*s)+'" cy="'+(cy-4*s)+'" r="'+(7*s)+'" fill="#fbbf24"/>';
+  var cloud=function(c){return '<g fill="'+c+'"><circle cx="'+(cx-5*s)+'" cy="'+(cy+1*s)+'" r="'+(6*s)+'"/><circle cx="'+(cx+2*s)+'" cy="'+(cy-3*s)+'" r="'+(8*s)+'"/><circle cx="'+(cx+9*s)+'" cy="'+(cy+2*s)+'" r="'+(5*s)+'"/><rect x="'+(cx-11*s)+'" y="'+(cy+1*s)+'" width="'+(20*s)+'" height="'+(6*s)+'" rx="'+(3*s)+'"/></g>';};
+  if(!ok(mm)||mm<0.2){
+    o+='<g stroke="#fbbf24" stroke-width="'+(1.6*s)+'" stroke-linecap="round">';
+    for(var a=0;a<8;a++){var r=a*Math.PI/4;o+='<line x1="'+(cx+Math.cos(r)*10*s)+'" y1="'+(cy+Math.sin(r)*10*s)+'" x2="'+(cx+Math.cos(r)*13*s)+'" y2="'+(cy+Math.sin(r)*13*s)+'"/>';}
+    return o+'</g><circle cx="'+cx+'" cy="'+cy+'" r="'+(7.5*s)+'" fill="#fbbf24"/>';
+  }
+  if(mm<1)return sun+cloud('#cbd5e1');
+  var n=mm<5?2:mm<15?3:4,c=mm<15?'#94a3b8':'#64748b';
+  o+=cloud(c)+'<g stroke="#38bdf8" stroke-width="'+(1.8*s)+'" stroke-linecap="round">';
+  for(var k=0;k<n;k++){var x=cx-8*s+k*(16*s/(n-1||1));o+='<line x1="'+x+'" y1="'+(cy+10*s)+'" x2="'+(x-2.5*s)+'" y2="'+(cy+16*s)+'"/>';}
+  return o+'</g>';
+}
+
+var G={};
+function draw(){
+  var svg=$('svg'),W=svg.clientWidth,H=svg.clientHeight,A=act(),fs=$('fs');
+  $('hint').className='hint'+(fs.scrollWidth>fs.clientWidth+4?' show':'');
+  if(!A.length){G={};svg.innerHTML='<text x="'+Math.min(W,fs.clientWidth)/2+'" y="'+H/2+'" text-anchor="middle" fill="#7d93ad" font-size="15">'+(D?'בחר לפחות מודל אחד':'טוען תחזית…')+'</text>';showDay();return;}
+  var L=W<700?30:40,R=W<700?8:14,cw=(W-L-R)/N,nr=cw<58,cx=function(i){return L+i*cw+cw/2;};
+  var iy=24,tT=52,tB=nr?128:140,pT=tB+40,pB=H-64,aY=H-54,lY=H-26;
+  var av=avgs(A);
+  var pm=0;A.forEach(function(s){s.p.forEach(function(v){if(ok(v)&&v>pm)pm=v;});});
+  var step=pm<=5?1:pm<=12?2:pm<=30?5:pm<=60?10:20,ymax=Math.max(step*3,Math.ceil(pm/step)*step);
+  var py=function(v){return pB-(v/ymax)*(pB-pT);};
+  var tx=D.days.map(function(_,i){return avgOf('tx',i,A);}),tn=D.days.map(function(_,i){return avgOf('tn',i,A);});
+  var tv=tx.concat(tn).filter(ok),t0=Math.min.apply(null,tv)-1.5,t1=Math.max.apply(null,tv)+1.5;
+  var ty=function(v){return tB-(v-t0)/(t1-t0)*(tB-tT);};
+  var o='<defs><linearGradient id="tg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f43f5e" stop-opacity=".45"/><stop offset="1" stop-color="#38bdf8" stop-opacity=".25"/></linearGradient><linearGradient id="tl" x1="0" x2="1"><stop offset="0" stop-color="#fb923c"/><stop offset="1" stop-color="#f43f5e"/></linearGradient>';
+  A.forEach(function(s,k){o+='<linearGradient id="g'+k+'" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="'+s.color+'"/><stop offset="1" stop-color="'+s.color+'" stop-opacity=".35"/></linearGradient>';});
+  o+='<linearGradient id="pg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#38bdf8" stop-opacity=".5"/><stop offset="1" stop-color="#38bdf8" stop-opacity=".04"/></linearGradient>';
+  o+='<filter id="gl"><feGaussianBlur stdDeviation="2.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>';
+  for(var i=0;i<N;i++)if(i%2)o+='<rect x="'+(L+i*cw)+'" y="0" width="'+cw+'" height="'+(lY+16)+'" fill="#ffffff" opacity=".025"/>';
+  o+='<rect id="hl" x="'+(L+selDay*cw)+'" y="0" width="'+cw+'" height="'+(lY+16)+'" rx="8" fill="#60a5fa" opacity=".12"/>';
+  if(REL<N){var sx=L+REL*cw;o+='<line x1="'+sx+'" x2="'+sx+'" y1="4" y2="'+(lY+16)+'" stroke="#8fb0d3" stroke-dasharray="3 5" opacity=".55"/>';}
+  for(var d=0;d<N;d++)o+=icon(cx(d),iy,av[d],nr?.7:.9);
+  var top=[],bot=[];
+  for(var j=0;j<N;j++){if(ok(tx[j]))top.push([cx(j),ty(tx[j])]);if(ok(tn[j]))bot.push([cx(j),ty(tn[j])]);}
+  if(top.length>1&&bot.length>1){
+    var band=smooth(top)+' L'+bot[bot.length-1][0]+','+bot[bot.length-1][1]+smooth(bot.slice().reverse()).replace(/^M[^C]*/,'')+' Z';
+    o+='<path d="'+band+'" fill="url(#tg)"/>';
+    o+='<path d="'+smooth(top)+'" fill="none" stroke="url(#tl)" stroke-width="2.6" filter="url(#gl)"/><path d="'+smooth(bot)+'" fill="none" stroke="#38bdf8" stroke-width="2.6" filter="url(#gl)"/>';
+  }
+  for(var m=0;m<N;m++){
+    if(ok(tx[m])){o+='<circle cx="'+cx(m)+'" cy="'+ty(tx[m])+'" r="3.2" fill="#07111f" stroke="#f43f5e" stroke-width="2"/><text x="'+cx(m)+'" y="'+(ty(tx[m])-8)+'" text-anchor="middle" font-size="12" font-weight="700" fill="#fda4af">'+Math.round(tx[m])+'°</text>';}
+    if(ok(tn[m])){o+='<circle cx="'+cx(m)+'" cy="'+ty(tn[m])+'" r="3.2" fill="#07111f" stroke="#38bdf8" stroke-width="2"/><text x="'+cx(m)+'" y="'+(ty(tn[m])+17)+'" text-anchor="middle" font-size="12" font-weight="700" fill="#7dd3fc">'+Math.round(tn[m])+'°</text>';}
+  }
+  for(var g=0;g<=ymax;g+=step){var y=py(g);o+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y+'" y2="'+y+'" stroke="#1f3552" stroke-dasharray="'+(g?'2 4':'0')+'"/><text x="'+(L-6)+'" y="'+(y+4)+'" text-anchor="end" font-size="11" fill="#5c7391">'+g+'</text>';}
+  o+='<text x="'+(L-6)+'" y="'+(pT-12)+'" text-anchor="end" font-size="10.5" fill="#5c7391">mm</text>';
+  var gw=cw*0.78,bars='';
+  for(var q0=0;q0<N;q0++){
+    var Aq=A.filter(function(s){return ok(s.p[q0]);}),bw=gw/Math.max(Aq.length,1);
+    Aq.forEach(function(s,k){var v=s.p[q0];if(v<0.05)return;var ki=A.indexOf(s),x=L+q0*cw+(cw-gw)/2+k*bw,y=py(v),h=Math.max(pB-y,1.5);bars+='<rect class="bar" style="animation-delay:'+(q0*35+k*25)+'ms" x="'+(x+.6).toFixed(1)+'" y="'+(pB-h).toFixed(1)+'" width="'+Math.max(bw-1.2,1).toFixed(1)+'" height="'+h.toFixed(1)+'" rx="'+Math.min(3,bw/3).toFixed(1)+'" fill="url(#g'+ki+')"/>';});
+  }
+  o+='<g class="'+(anim?'anim':'')+'" opacity=".5">'+bars+'</g>';
+  // עקומת ממוצע המודלים ליום – באותו סגנון כמו עקומות הטמפרטורה
+  var ap=[];av.forEach(function(v,i){if(ok(v))ap.push([cx(i),py(v)]);});
+  if(ap.length>1){
+    var pc=smooth(ap,pB);
+    o+='<path d="'+pc+' L'+ap[ap.length-1][0].toFixed(1)+','+pB+' L'+ap[0][0].toFixed(1)+','+pB+' Z" fill="url(#pg)"/>';
+    o+='<path d="'+pc+'" fill="none" stroke="#fff" stroke-width="2.6" filter="url(#gl)"/>';
+  }
+  av.forEach(function(v,i){if(!ok(v))return;var y=py(v);o+='<circle cx="'+cx(i)+'" cy="'+y+'" r="3.4" fill="#07111f" stroke="#fff" stroke-width="2"/>';if(v>=0.1)o+='<text x="'+cx(i)+'" y="'+(y-9)+'" text-anchor="middle" font-size="'+(nr?11.5:12.5)+'" font-weight="800" fill="#fff" stroke="#07111f" stroke-width="3" paint-order="stroke">'+f(v)+'</text>';});
+  for(var q=0;q<N;q++){
+    var n=A.filter(function(s){return ok(s.p[q]);}).length,r=A.filter(function(s){return s.p[q]>=1;}).length,fr=n?r/n:0;
+    o+='<rect x="'+(L+q*cw+3)+'" y="'+aY+'" width="'+(cw-6)+'" height="14" rx="7" fill="#132840"/>';
+    if(r)o+='<rect x="'+(L+q*cw+3)+'" y="'+aY+'" width="'+((cw-6)*fr).toFixed(1)+'" height="14" rx="7" fill="#38bdf8" opacity="'+(0.35+fr*0.6).toFixed(2)+'"/>';
+    o+='<text x="'+cx(q)+'" y="'+(aY+11)+'" text-anchor="middle" font-size="10" font-weight="700" fill="#e6eef8">'+r+'/'+n+'</text>';
+    var t=dt(q);
+    o+='<text x="'+cx(q)+'" y="'+lY+'" text-anchor="middle" font-size="12.5" font-weight="700" fill="#e6eef8">'+(q===0?'היום':t.toLocaleDateString('he-IL',{weekday:cw<52?'narrow':'short'}))+'</text><text x="'+cx(q)+'" y="'+(lY+15)+'" text-anchor="middle" font-size="10.5" fill="#5c7391">'+dm(q)+'</text>';
+    o+='<rect class="hit" data-i="'+q+'" x="'+(L+q*cw)+'" y="0" width="'+cw+'" height="'+H+'" fill="transparent" style="cursor:pointer"/>';
+  }
+  svg.innerHTML=o;anim=false;
+  G={L:L,cw:cw,A:A,av:av,tx:tx,tn:tn};
+  showDay();
+}
+// ---- כרטיסי ימים שגוללים לצדדים ----
+var lock=null,lockT,scT;
+// מסמן יום בגרף ובטבלה, ומזיז את הגרף כך שהיום ייראה
+function mark(i){
+  selDay=i;var hl=$('hl');if(hl)hl.setAttribute('x',G.L+i*G.cw);
+  markRow();
+  var p=$('dpos');if(p){var ds=p.children;for(var k=0;k<ds.length;k++)ds[k].className=k===i?'on':(k>=REL?'far':'');}
+  $('dPrev').disabled=i<=0;$('dNext').disabled=i>=N-1;
+  var fs=$('fs');if(G.cw&&fs.scrollWidth>fs.clientWidth){var x=G.L+i*G.cw;if(x<fs.scrollLeft+20||x+G.cw>fs.scrollLeft+fs.clientWidth-20)fs.scrollTo({left:x-fs.clientWidth/2+G.cw/2,behavior:'smooth'});}
+}
+// בוחר יום מבחוץ (גרף/טבלה/חצים) וגולל את הכרטיסים אליו
+function pick(i,instant){
+  i=Math.max(0,Math.min(N-1,i));mark(i);
+  var dc=$('day'),x=i*dc.clientWidth;
+  clearTimeout(lockT);
+  if(instant){lock=null;dc.scrollLeft=x;return;}
+  // בזמן גלילה אוטומטית לא לעדכן לפי ימי ביניים
+  lock=i;lockT=setTimeout(function(){lock=null;},900);
+  dc.scrollTo({left:x,behavior:'smooth'});
+}
+$('svg').addEventListener('click',function(e){var t=e.target.closest('.hit');if(t)pick(+t.dataset.i);});
+$('dPrev').addEventListener('click',function(){pick(selDay-1);});
+$('dNext').addEventListener('click',function(){pick(selDay+1);});
+$('dpos').addEventListener('click',function(e){var b=e.target.closest('button');if(b)pick(+b.dataset.i);});
+$('day').addEventListener('scroll',function(){
+  var dc=this;clearTimeout(scT);
+  scT=setTimeout(function(){
+    var i=Math.round(dc.scrollLeft/dc.clientWidth);
+    if(lock!==null){if(i===lock)lock=null;return;}
+    if(i!==selDay&&i>=0&&i<N)mark(i);
+  },90);
+});
+function card(i,A,avA,runs){
+  var av=avA[i],tx=avgOf('tx',i,A),tn=avgOf('tn',i,A),cum=sum(avA.slice(0,i+1));
+  var h='<div class="dc"><div class="h"><b>'+esc(dl(i))+(i>1?'':' · '+dm(i))+' · '+f(av)+' מ"מ</b><span>'+(ok(tn)?Math.round(tn)+'°–'+Math.round(tx)+'° · ':'')+'מצטבר עד היום הזה: '+f(cum)+' מ"מ</span></div><div class="g">';
+  A.forEach(function(s,k){h+='<div><span><i style="background:'+s.color+'"></i>'+esc(s.name)+'</span><b>'+(ok(s.p[i])?f(s.p[i])+' <small style="font-weight:400;color:#7d93ad">(מצטבר '+f(runs[k][i])+')</small>':'<span style="color:#4b6280;font-weight:400">אין</span>')+'</b></div>';});
+  return h+'</div>'+(i>=REL?'<p class="note" style="margin-top:6px">יום רחוק – התחזית פחות ודאית.</p>':'')+'</div>';
+}
+function showDay(){
+  var A=act();
+  $('daybox').hidden=!A.length;
+  if(!A.length){$('day').innerHTML='';return;}
+  var avA=avgs(A),runs=A.map(function(s){return runOf(s.p);}),h='',dots='';
+  for(var i=0;i<N;i++){h+=card(i,A,avA,runs);dots+='<button data-i="'+i+'" aria-label="'+esc(dl(i))+'"></button>';}
+  $('day').innerHTML=h;$('dpos').innerHTML=dots;
+  pick(selDay,true);
+}
+
+var mode='cum';
+function heat(v,mx){if(!ok(v))return '<td style="color:#3a5170">—</td>';if(v<0.1)return '<td style="color:#4b6280">0</td>';var k=Math.min(v/mx,1);return '<td style="background:rgba(56,189,248,'+(0.1+k*0.72).toFixed(2)+');color:#fff;font-weight:'+(k>=0.25?700:500)+'">'+f(v)+'</td>';}
+// מצטבר לכל מודל: סכום מהיום ועד יום i (ריק אחרי שהמודל נגמר)
+function runOf(a){var r=0;return a.map(function(v){if(!ok(v))return null;r+=v;return r;});}
+function table(){
+  var A=act();if(!A.length){$('tbl').innerHTML='<tr><td>לא נבחרו מודלים</td></tr>';return;}
+  var cum=mode==='cum',av=avgs(A),avR=runOf(av.map(function(v){return v||0;}));
+  var col=A.map(function(s){return cum?runOf(s.p):s.p;}),avC=cum?avR:av;
+  var mx=cum?Math.max.apply(null,col.map(function(c){return Math.max.apply(null,c.filter(ok).concat([1]));})):20;
+  var h='<thead><tr><th>יום</th>';
+  A.forEach(function(s){h+='<th><i style="background:'+s.color+';box-shadow:0 0 6px '+s.color+'"></i>'+esc(s.name)+'</th>';});
+  h+='<th>ממוצע</th></tr></thead><tbody>';
+  for(var i=0;i<N;i++){
+    h+='<tr data-i="'+i+'" class="'+(i>=REL?'far':'')+(i===REL?' sep':'')+'"><td class="d">'+(i===0?'היום':i===1?'מחר':esc(wd(i).replace('יום ','')))+'<small>'+dm(i)+'</small></td>';
+    col.forEach(function(c){h+=heat(c[i],mx);});
+    h+='<td class="av">'+f(avC[i])+'</td></tr>';
+  }
+  h+='</tbody><tfoot><tr class="tot"><td>סה"כ</td>';
+  A.forEach(function(s){h+='<td style="color:'+s.color+'">'+f(sum(s.p))+'<small style="display:block;font-size:10.5px;font-weight:400;color:#5c7391">'+cnt(s)+' ימים</small></td>';});
+  $('tbl').innerHTML=h+'<td>'+f(sum(av))+'</td></tr></tfoot>';
+  $('tnote').textContent=cum?'כל משבצת = כמה גשם הצטבר לפי אותו מודל מהיום ועד אותו יום. "—" = המודל לא מגיע ליום הזה.':'כל משבצת = כמות הגשם הצפויה באותו יום לפי אותו מודל.';
+  markRow();
+}
+$('seg').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;mode=b.dataset.m;var bs=$('seg').children;for(var i=0;i<bs.length;i++)bs[i].className=bs[i]===b?'on':'';table();});
+function markRow(){var rs=$('tbl').querySelectorAll('tbody tr');for(var i=0;i<rs.length;i++)rs[i].classList.toggle('sel',+rs[i].dataset.i===selDay);}
+$('tbl').addEventListener('click',function(e){var tr=e.target.closest('tbody tr');if(tr&&tr.dataset.i)pick(+tr.dataset.i);});
+
+function render(){var A=act();chips();kpis(A);draw();table();}
+var lw=0,ro=new ResizeObserver(function(){var w=$('svg').clientWidth;if(w!==lw){lw=w;draw();}});ro.observe($('svg'));
+var D0=null,saved=store('place');
+if(D0){setData(D0);if(saved&&saved.name&&(saved.lat!==D0.lat||saved.lon!==D0.lon))loadPlace(saved);}
+else loadPlace(saved&&saved.name?saved:window.DEFAULT_PLACE); // גרסת האפליקציה (PWA): הנתונים נטענים בדפדפן
+})();
+</script><script>if('serviceWorker' in navigator)window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js');});</script></body></html>
