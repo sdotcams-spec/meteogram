@@ -479,12 +479,13 @@ $('wa').addEventListener('click',function(){
 // ---- הצעה להתקין את האפליקציה ----
 (function(){
   var standalone=(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone;
-  var last=store('instClosed');
-  if(standalone||(last&&Date.now()-last<7*864e5))return; // כבר מותקן, או נסגר בשבוע האחרון
+  try{localStorage.removeItem('instClosed');}catch(e){} // ניקוי מגרסה קודמת שזכרה סגירה לשבוע
+  if(standalone)return; // כבר פתוח כאפליקציה מותקנת
   var box=$('inst'),btn=$('instB'),deferred=null;
   function show(){box.hidden=false;}
   function hide(){box.hidden=true;}
-  $('instX').addEventListener('click',function(){store('instClosed',Date.now());hide();});
+  // סגירה מסתירה רק עד הכניסה/הרענון הבאים
+  $('instX').addEventListener('click',hide);
   if(IS_PWA){
     // אנדרואיד (כרום / סמסונג): הדפדפן מאפשר להקפיץ את חלון ההתקנה שלו
     window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();deferred=e;btn.hidden=false;show();});
