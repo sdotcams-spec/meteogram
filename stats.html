@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html dir="rtl" lang="he"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MeteoGram · סטטיסטיקה</title>
+<meta name="theme-color" content="#07111f">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&display=swap" rel="stylesheet">
+<!-- דף סטטיסטיקה: נבנה ע"י build-pwa.js. הנתונים מגיעים מ-Apps Script (?api=stats) שמושך מ-GoatCounter -->
+<style>
+*{box-sizing:border-box;min-width:0}
+body{margin:0;font:15px/1.5 Heebo,Arial,sans-serif;background:#07111f;color:#e6eef8;-webkit-text-size-adjust:100%}
+a{color:inherit}
+header{background:radial-gradient(120% 140% at 90% 0%,#1d4f86 0%,#0d2440 45%,#07111f 100%);padding:calc(18px + env(safe-area-inset-top)) 16px 18px}
+.in,.wrap{max-width:1040px;margin:0 auto}
+.wrap{padding:14px 14px 40px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.brand{display:flex;align-items:baseline;gap:8px;direction:ltr}
+.brand h1{font-size:28px;margin:0;font-weight:800;background:linear-gradient(90deg,#7dd3fc,#fff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.brand span{font-size:12px;color:#8fb0d3;font-style:italic}
+.back{display:inline-flex;align-items:center;gap:6px;text-decoration:none;font-weight:700;font-size:14px;padding:7px 14px;border-radius:999px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06)}
+h2.sub{font-size:20px;margin:14px 0 2px;font-weight:800}
+.meta{font-size:13px;color:#8fb0d3}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:16px}
+.kpi{position:relative;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.09);border-radius:16px;padding:12px 14px;overflow:hidden}
+.kpi .ic{font-size:18px;line-height:1}
+.kpi b{display:block;font-size:30px;font-weight:800;line-height:1.1;margin-top:6px;font-variant-numeric:tabular-nums}
+.kpi .l{font-size:13px;color:#c7d7ea;font-weight:500}
+.kpi .t{font-size:12px;color:#8fb0d3}
+.kpi .t em{font-style:normal;color:#7dd3fc;font-weight:700}
+.panel{background:#0e1c30;border:1px solid #1a2d47;border-radius:16px;padding:16px;margin-bottom:14px}
+.panel h3{font-size:16px;margin:0 0 4px;font-weight:700}
+.panel .hint{font-size:12.5px;color:#7d93ad;margin:0 0 12px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.grid2 .panel{margin-bottom:0}
+/* גרף כניסות יומי */
+.chart{position:relative;height:210px;direction:ltr}
+.chart svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.chart .bar{fill:#38bdf8;transition:opacity .15s}
+.chart .bar.dim{opacity:.35}
+.chart .hit{fill:transparent;cursor:pointer}
+.tip{position:absolute;top:0;pointer-events:none;background:#0a1626;border:1px solid #2f5d93;border-radius:10px;padding:6px 10px;font-size:13px;white-space:nowrap;direction:rtl;box-shadow:0 8px 24px rgba(0,0,0,.45);transform:translateX(-50%)}
+.tip[hidden]{display:none}
+.tip b{font-size:15px}
+/* רשימות עמודות */
+.bl{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:9px}
+.bl li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center}
+.bl .n{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bl .v{font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
+.bl .v small{font-weight:400;color:#7d93ad;margin-inline-start:6px}
+.bl .tr{grid-column:1/-1;height:8px;border-radius:4px;background:#132840;overflow:hidden}
+.bl .tr i{display:block;height:100%;border-radius:4px;background:#38bdf8;min-width:4px}
+.empty{color:#7d93ad;font-size:14px;padding:6px 0}
+.err{background:#3b1520;color:#fecaca;padding:12px;border-radius:10px}
+.sk{background:linear-gradient(90deg,#11233a 0%,#1a3352 50%,#11233a 100%);background-size:200% 100%;animation:sk 1.2s infinite;border-radius:10px}
+@keyframes sk{to{background-position:-200% 0}}
+@media(prefers-reduced-motion:reduce){.sk{animation:none}}
+footer{font-size:12.5px;color:#5c7391;text-align:center;margin-top:18px}
+@media(max-width:640px){
+  .kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .kpi{padding:10px 12px}.kpi b{font-size:25px}
+  .grid2{grid-template-columns:1fr}
+  .wrap{padding:12px 10px 30px}
+  .panel{padding:14px 12px}
+  .brand h1{font-size:24px}
+}
+</style></head><body>
+<header><div class="in">
+  <div class="top"><div class="brand"><h1>MeteoGram</h1><span>by R.H.pro</span></div><a class="back" href="./">→ חזרה לתחזית</a></div>
+  <h2 class="sub">סטטיסטיקת שימוש</h2>
+  <div class="meta" id="meta">טוען נתונים…</div>
+  <div class="kpis" id="kpis"><div class="kpi sk" style="height:96px"></div><div class="kpi sk" style="height:96px"></div><div class="kpi sk" style="height:96px"></div></div>
+</div></header>
+<div class="wrap" id="wrap">
+  <div class="panel"><h3>כניסות לפי יום</h3><p class="hint">30 הימים האחרונים · גע בעמודה כדי לראות את המספר</p>
+    <div class="chart" id="chart"><svg id="svg"></svg><div class="tip" id="tip" hidden></div></div></div>
+  <div class="grid2">
+    <div class="panel"><h3>מאיפה נכנסו</h3><p class="hint">איך פתחו את הדשבורד</p><ul class="bl" id="src"></ul></div>
+    <div class="panel"><h3>יישובים שנבחרו</h3><p class="hint">כמה פעמים בחרו כל יישוב בחיפוש</p><ul class="bl" id="places"></ul></div>
+    <div class="panel"><h3>פעולות</h3><p class="hint">לחיצות והתקנות</p><ul class="bl" id="acts"></ul></div>
+    <div class="panel"><h3>סוג מכשיר</h3><p class="hint">לפי גודל המסך</p><ul class="bl" id="sizes"></ul></div>
+    <div class="panel"><h3>מערכת הפעלה</h3><p class="hint">&nbsp;</p><ul class="bl" id="systems"></ul></div>
+    <div class="panel"><h3>מדינות</h3><p class="hint">&nbsp;</p><ul class="bl" id="locs"></ul></div>
+  </div>
+  <footer>הנתונים אנונימיים ומתעדכנים כל כמה דקות · מקור: GoatCounter</footer>
+</div>
+<script>
+(function(){
+var API='https://script.google.com/macros/s/AKfycbwKu3CbWBaYYOPaO3x5ExpPt9u68HOpN5sWWkQ-ur2futJowmsQUpvk5wKOa0x95_Y7/exec?api=stats';
+function $(id){return document.getElementById(id);}
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function sum(a){return a.reduce(function(x,y){return x+y;},0);}
+function n(v){return Number(v||0).toLocaleString('he-IL');}
+function dm(d){var p=d.slice(0,10).split('-');return (+p[2])+'/'+(+p[1]);}
+// שמות בעברית למקורות ולפעולות (לפי ה-path שנשלח מהאפליקציה)
+var SRC={'/app-icon':'📱 פתיחה מהאייקון (מותקנת)','/app-web':'🌐 אפליקציה בדפדפן','/google':'🔗 קישור גוגל'};
+var ACT={'install':'📲 התקנות','install-click':'👆 לחיצה על "התקן"','share':'💬 שיתוף בווטסאפ','opened-shared-link':'📩 נכנסו מקישור ששותף','go-to-app':'➡️ מעבר מגוגל לאפליקציה','stats-click':'📊 צפייה בסטטיסטיקה'};
+var SIZE={phone:'📱 טלפון',tablet:'📟 טאבלט',desktop:'💻 מחשב',desktophd:'🖥️ מחשב (מסך גדול)',unknown:'לא ידוע'};
+var region=null;try{region=new Intl.DisplayNames(['he'],{type:'region'});}catch(e){}
+
+function bars(id,rows,emptyTxt){
+  rows=rows.filter(function(r){return r.v>0;}).sort(function(a,b){return b.v-a.v;});
+  if(!rows.length){$(id).innerHTML='<li class="empty">'+(emptyTxt||'אין עדיין נתונים')+'</li>';return;}
+  var max=rows[0].v,tot=sum(rows.map(function(r){return r.v;}));
+  $(id).innerHTML=rows.slice(0,8).map(function(r){
+    return '<li><span class="n">'+esc(r.n)+'</span><span class="v">'+n(r.v)+(rows.length>1?'<small>· '+Math.round(r.v/tot*100)+'%</small>':'')+'</span><span class="tr"><i style="width:'+(r.v/max*100).toFixed(1)+'%"></i></span></li>';
+  }).join('');
+}
+
+var D;
+function render(d){
+  D=d;
+  var H=d.hits||[],N=d.days.length,last=function(h){return h.daily[N-1]||0;};
+  var pages=H.filter(function(h){return !h.event;}),ev=function(p){return H.filter(function(h){return h.event&&h.path===p;})[0];};
+  var visits=d.days.map(function(_,i){return sum(pages.map(function(h){return h.daily[i]||0;}));});
+  var tot=sum(visits),today=visits[N-1]||0,week=sum(visits.slice(-7));
+  var icon=H.filter(function(h){return h.path==='/app-icon';})[0];
+  var places=H.filter(function(h){return h.event&&h.path.indexOf('place/')===0;});
+  $('meta').textContent='30 הימים האחרונים · עודכן '+d.updated;
+  var k=function(ic,lbl,v,sub){return '<div class="kpi"><div class="ic">'+ic+'</div><b>'+n(v)+'</b><div class="l">'+lbl+'</div><div class="t">'+sub+'</div></div>';};
+  var td=function(h){return 'היום: <em>'+n(h?last(h):0)+'</em>';};
+  $('kpis').innerHTML=
+    k('👀','כניסות',tot,'היום: <em>'+n(today)+'</em> · שבוע: <em>'+n(week)+'</em>')+
+    k('📱','פתיחות מהאייקון',icon?icon.count:0,td(icon))+
+    k('📲','התקנות',ev('install')?ev('install').count:0,td(ev('install')))+
+    k('💬','שיתופים בווטסאפ',ev('share')?ev('share').count:0,td(ev('share')))+
+    k('📩','נכנסו מקישור ששותף',ev('opened-shared-link')?ev('opened-shared-link').count:0,td(ev('opened-shared-link')))+
+    k('📍','יישובים שונים שנבחרו',places.length,'בחירות: <em>'+n(sum(places.map(function(h){return h.count;})))+'</em>');
+  bars('src',pages.map(function(h){return {n:SRC[h.path]||h.title||h.path,v:h.count};}));
+  bars('places',places.map(function(h){return {n:'📍 '+h.path.slice(6),v:h.count};}),'עוד לא בחרו יישוב בחיפוש');
+  bars('acts',H.filter(function(h){return h.event&&ACT[h.path];}).map(function(h){return {n:ACT[h.path],v:h.count};}));
+  bars('sizes',(d.sizes||[]).map(function(s){return {n:SIZE[s.id]||s.id,v:s.count};}));
+  bars('systems',(d.systems||[]).map(function(s){return {n:s.name,v:s.count};}));
+  bars('locs',(d.locations||[]).map(function(s){var nm=s.name;try{if(region&&s.id&&s.id.length===2)nm=region.of(s.id);}catch(e){}return {n:nm,v:s.count};}));
+  drawChart(visits);
+}
+
+// עמודות כניסות יומיות: סדרה אחת, צבע אחד, תווית רק למקסימום, טולטיפ בנגיעה/ריחוף
+var V=[],G={};
+function drawChart(visits){
+  V=visits;var svg=$('svg'),W=svg.clientWidth,Hh=svg.clientHeight,N=V.length;if(!W||!N)return;
+  var L=26,R=4,T=18,B=24,cw=(W-L-R)/N,bw=Math.max(cw-2,2),mx=Math.max.apply(null,V),top=Math.max(4,Math.ceil(mx/4)*4);
+  var y=function(v){return T+(Hh-T-B)*(1-v/top);},o='';
+  for(var g=0;g<=4;g++){var gv=top*g/4,yy=y(gv);o+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+yy+'" y2="'+yy+'" stroke="#1f3552" stroke-dasharray="'+(g?'2 4':'0')+'"/><text x="'+(L-6)+'" y="'+(yy+4)+'" text-anchor="end" font-size="10.5" fill="#5c7391">'+gv+'</text>';}
+  var mi=V.indexOf(mx);
+  V.forEach(function(v,i){
+    var x=L+i*cw+(cw-bw)/2;
+    if(v>0){var h=Math.max(y(0)-y(v),2),r=Math.min(4,bw/2,h);
+      // עמודה מעוגלת רק למעלה, צמודה לבסיס
+      o+='<path class="bar" data-i="'+i+'" d="M'+x+','+y(0)+'V'+(y(0)-h+r)+'Q'+x+','+(y(0)-h)+' '+(x+r)+','+(y(0)-h)+'H'+(x+bw-r)+'Q'+(x+bw)+','+(y(0)-h)+' '+(x+bw)+','+(y(0)-h+r)+'V'+y(0)+'Z"/>';}
+    if((N-1-i)%7===0)o+='<text x="'+(x+bw/2)+'" y="'+(Hh-6)+'" text-anchor="middle" font-size="10.5" fill="#5c7391">'+(i===N-1?'היום':dm(D.days[i]))+'</text>';
+    o+='<rect class="hit" data-i="'+i+'" x="'+(L+i*cw)+'" y="0" width="'+cw+'" height="'+Hh+'"/>';
+  });
+  if(mx>0)o+='<text x="'+(L+mi*cw+cw/2)+'" y="'+(y(mx)-6)+'" text-anchor="middle" font-size="12" font-weight="700" fill="#e6eef8">'+mx+'</text>';
+  svg.innerHTML=o;G={L:L,cw:cw,y:y};
+}
+function tip(i){
+  var t=$('tip'),bs=$('svg').querySelectorAll('.bar');
+  for(var k=0;k<bs.length;k++)bs[k].classList.toggle('dim',i!==null&&+bs[k].dataset.i!==i);
+  if(i===null){t.hidden=true;return;}
+  var d=new Date(D.days[i].slice(0,10)+'T12:00:00');
+  t.innerHTML=d.toLocaleDateString('he-IL',{weekday:'short',day:'numeric',month:'numeric'})+' · <b>'+n(V[i])+'</b> כניסות';
+  t.hidden=false;var x=G.L+i*G.cw+G.cw/2,w=t.offsetWidth,W=$('chart').clientWidth;
+  t.style.left=Math.max(w/2,Math.min(W-w/2,x))+'px';
+}
+$('svg').addEventListener('pointermove',function(e){var h=e.target.closest('.hit');tip(h?+h.dataset.i:null);});
+$('svg').addEventListener('pointerleave',function(){tip(null);});
+$('svg').addEventListener('click',function(e){var h=e.target.closest('.hit');tip(h?+h.dataset.i:null);});
+new ResizeObserver(function(){if(V.length)drawChart(V);}).observe($('svg'));
+
+fetch(API).then(function(r){return r.json();}).then(function(d){
+  if(d.err||!d.days){throw new Error(d.err);}
+  render(d);
+}).catch(function(e){
+  $('meta').textContent='';$('kpis').innerHTML='';
+  $('wrap').innerHTML='<p class="err">'+esc((e&&e.message)||'לא הצלחתי לטעון את הסטטיסטיקה')+'. נסה לרענן בעוד כמה דקות.</p>';
+});
+})();
+</script></body></html>
