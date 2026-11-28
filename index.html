@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="MeteoGram">
 <script>
-window.DEFAULT_PLACE={"name":"קיבוץ חולדה","lat":31.833,"lon":34.883};
+window.DEFAULT_PLACE={"name":"קיבוץ חולדה","lat":31.833,"lon":34.883,"id":294674};
 (function(){
 var MODELS=[["ecmwf_ifs025","אירופי","ECMWF","#60a5fa",true,"ecmwf_ifs025"],["gfs_seamless","אמריקאי","GFS","#f87171",true,"ncep_gfs025"],["icon_seamless","גרמני","ICON","#4ade80",true,"dwd_icon"],["gem_seamless","קנדי","GEM","#22d3ee",true,"cmc_gem_gdps_15km"],["ukmo_seamless","בריטי","UKMO","#c084fc",false,"ukmo_global_deterministic_10km"],["meteofrance_seamless","צרפתי","Météo-France","#fb923c",false,"meteofrance_arpege_world025"]],DAYS=16,REL=7;
 function now(){var p={};new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Jerusalem',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}).formatToParts(new Date()).forEach(function(x){p[x.type]=x.value;});return p.day+'/'+p.month+'/'+p.year+' '+p.hour+':'+p.minute;}
@@ -27,7 +27,11 @@ var api={
     });});
   },
   searchPlaces:function(q){
-    return fetch('https://geocoding-api.open-meteo.com/v1/search?count=8&language=he&countryCode=IL&name='+encodeURIComponent(q)).then(function(r){return r.json();}).then(function(j){return (j.results||[]).map(function(p){return {name:p.name,area:p.admin1||'',lat:p.latitude,lon:p.longitude};});});
+    return fetch('https://geocoding-api.open-meteo.com/v1/search?count=8&language=he&countryCode=IL&name='+encodeURIComponent(q)).then(function(r){return r.json();}).then(function(j){return (j.results||[]).map(function(p){return {name:p.name,area:p.admin1||'',lat:p.latitude,lon:p.longitude,id:p.id};});});
+  },
+  getPlace:function(id){
+    id=parseInt(id,10);if(!(id>0))return Promise.resolve(null);
+    return fetch('https://geocoding-api.open-meteo.com/v1/get?language=he&id='+id).then(function(r){return r.ok?r.json():null;}).then(function(p){return p&&p.name?{name:p.name,area:p.admin1||'',lat:p.latitude,lon:p.longitude,id:p.id}:null;});
   }
 };
 // אותו ממשק כמו google.script.run, כדי שקוד הדף יישאר זהה
@@ -182,7 +186,7 @@ header{padding-top:calc(22px + env(safe-area-inset-top))}
 </div>
 <script>
 (function(){
-var D,S=[],N=0,REL=7,onMap={},selDay=0,anim=true,SHARE_URL='https://sdotcams-spec.github.io/meteogram/',shareText='';
+var D,S=[],N=0,REL=7,onMap={},selDay=0,anim=true,SHARE_URL='https://sdotcams-spec.github.io/meteogram/',SHORT_URL='https://tinyurl.com/meteogram-app',DEFAULT_ID=294674,curId=null,shareText='';
 var MOBILE=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent),IOS=/iPhone|iPad|iPod/i.test(navigator.userAgent);
 var IS_PWA=!!window.DEFAULT_PLACE; // true בגרסת האפליקציה (GitHub), false בדף של גוגל
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
@@ -206,6 +210,7 @@ function setData(d){
   render();
 }
 function loadPlace(pl){
+  curId=pl.id||null;
   document.body.classList.add('loading');
   $('pl').textContent=pl.name;$('meta').textContent='טוען תחזית…';
   google.script.run.withSuccessHandler(setData)
@@ -284,7 +289,9 @@ function kpis(A){
 
 // ---- שיתוף בווטסאפ: הודעה מוכנה עם סיכום + קישור לאפליקציה על אותו יישוב ----
 function shareLink(A,av,wi){
-  var url=SHARE_URL+'?place='+encodeURIComponent(D.place)+'&lat='+(+D.lat).toFixed(4)+'&lon='+(+D.lon).toFixed(4);
+  // קישור קצר: ברירת המחדל בלי כלום, יישוב מהמאגר לפי מספר, ואחרת לפי קואורדינטות
+  var url=curId===DEFAULT_ID?SHORT_URL:curId?SHORT_URL+'?id='+curId:
+    SHORT_URL+'?lat='+(+D.lat).toFixed(3)+'&lon='+(+D.lon).toFixed(3)+'&place='+encodeURIComponent(D.place);
   var t='🌧️ תחזית גשם – '+D.place+'\n'+
     '• 3 ימים: '+f(sum(av.slice(0,3)))+' מ"מ\n'+
     '• '+REL+' ימים: '+f(sum(av.slice(0,REL)))+' מ"מ\n'+
@@ -498,11 +505,18 @@ $('wa').addEventListener('click',function(){
 })();
 
 // יישוב מקישור ששותף (?place=..&lat=..&lon=..) קודם ליישוב השמור; הוא מוצג בלי להחליף את הבחירה השמורה
-var D0=null,saved=store('place'),shared=null;
-try{var qp=new URLSearchParams(location.search),la=parseFloat(qp.get('lat')),lo=parseFloat(qp.get('lon'));
+var D0=null,saved=store('place'),shared=null,sid=0;
+try{var qp=new URLSearchParams(location.search),la=parseFloat(qp.get('lat')),lo=parseFloat(qp.get('lon'));sid=parseInt(qp.get('id'),10)||0;
   if(isFinite(la)&&isFinite(lo)&&Math.abs(la)<=90&&Math.abs(lo)<=180)shared={name:(qp.get('place')||'מיקום ששותף').slice(0,80),lat:la,lon:lo};}catch(e){}
 var start=shared||(saved&&saved.name?saved:null);
-if(D0){setData(D0);if(start&&(start.lat!==D0.lat||start.lon!==D0.lon))loadPlace(start);}
+if(D0){curId=DEFAULT_ID;setData(D0);}
+if(sid>0){
+  // קישור עם מספר יישוב: קודם מבררים איזה יישוב זה
+  document.body.classList.add('loading');$('meta').textContent='טוען תחזית…';
+  var fb=function(){loadPlace(start||window.DEFAULT_PLACE||{name:D0.place,lat:D0.lat,lon:D0.lon,id:DEFAULT_ID});};
+  google.script.run.withSuccessHandler(function(p){if(p)loadPlace(p);else fb();}).withFailureHandler(fb).getPlace(sid);
+}
+else if(D0){if(start&&(start.lat!==D0.lat||start.lon!==D0.lon))loadPlace(start);}
 else loadPlace(start||window.DEFAULT_PLACE); // גרסת האפליקציה (PWA): הנתונים נטענים בדפדפן
 })();
 </script><script>if('serviceWorker' in navigator)window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js');});</script></body></html>
