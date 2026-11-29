@@ -22,7 +22,7 @@ var api={
     // מתי כל מודל פרסם ריצה חדשה – במקביל לתחזית; כישלון לא מפיל את הדף
     var metas=Promise.all(MODELS.map(function(m){return fetch("https://api.open-meteo.com/data/{id}/static/meta.json".replace('{id}',m[5])).then(function(r){return r.ok?r.json():null;}).then(function(j){return j?{run:j.last_run_initialisation_time,upd:j.last_run_availability_time}:null;},function(){return null;});}));
     return fetch(url).then(function(r){if(!r.ok)return {place:name,days:[],series:[],rel:REL,err:'שירות התחזיות החזיר שגיאה '+r.status};return Promise.all([r.json(),metas]).then(function(x){
-      var j=x[0],meta=x[1],dd=j.daily||{},hh=j.hourly||{},h48=function(a){return (a||[]).slice(0,48);};
+      var j=x[0],meta=x[1],dd=j.daily||{},hh=j.hourly||{},h48=function(a){return a||[];};
       return {place:name,lat:lat,lon:lon,days:dd.time||[],hours:h48(hh.time),rel:REL,err:'',updated:now(),series:MODELS.map(function(m,k){return {name:m[1],code:m[2],color:m[3],def:m[4],meta:meta[k],p:dd['precipitation_sum_'+m[0]]||[],tx:dd['temperature_2m_max_'+m[0]]||[],tn:dd['temperature_2m_min_'+m[0]]||[],wc:dd['weather_code_'+m[0]]||[],pp:dd['precipitation_probability_max_'+m[0]]||[],ws:dd['wind_speed_10m_max_'+m[0]]||[],wg:dd['wind_gusts_10m_max_'+m[0]]||[],hp:h48(hh['precipitation_'+m[0]]),hq:h48(hh['precipitation_probability_'+m[0]])};}).filter(function(s){return s.p.some(function(v){return v!==null;});})};
     });});
   },
@@ -162,6 +162,12 @@ td.pp{color:#7dd3fc;font-weight:600}
 .rctl button{font:inherit;font-size:14px;width:38px;height:38px;border-radius:50%;border:1px solid #2a3f5c;background:#0e1c30;color:#e6eef8;cursor:pointer}
 .rslide{width:100%;margin:10px 0 0;accent-color:#38bdf8;direction:ltr}
 .leaflet-container{background:#0a1626;font:inherit}
+button.stb{font:inherit;font-weight:700;font-size:15px;cursor:pointer}
+.rov{position:fixed;inset:0;z-index:30;background:#07111f;display:flex;flex-direction:column;padding:calc(12px + env(safe-area-inset-top)) 12px calc(10px + env(safe-area-inset-bottom))}
+.rov[hidden]{display:none}
+.rov .radar{flex:1;height:auto;min-height:200px}
+.rhd{margin-bottom:10px}
+.rov .note{margin-top:6px}
 .err{background:#3b1520;color:#fecaca;padding:12px;border-radius:10px}
 .inst{position:fixed;z-index:20;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));max-width:520px;margin:0 auto;display:flex;align-items:center;gap:10px;background:#11253f;border:1px solid #2f5d93;border-radius:16px;padding:10px 12px;box-shadow:0 10px 30px rgba(0,0,0,.55);animation:up .35s cubic-bezier(.2,.8,.2,1)}
 .inst[hidden]{display:none}
@@ -185,7 +191,6 @@ td.pp{color:#7dd3fc;font-weight:600}
   .fig{height:410px}
   table{font-size:13px}th,td{padding:7px 5px}
   .day .g{grid-template-columns:1fr;font-size:13.5px}
-  .radar{height:320px}
 }
 header{padding-top:calc(22px + env(safe-area-inset-top))}
 </style></head><body>
@@ -193,8 +198,11 @@ header{padding-top:calc(22px + env(safe-area-inset-top))}
 <button class="place" id="placeBtn" aria-expanded="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="#f87171"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg><span id="pl"></span><span class="chev">▼ החלף</span></button>
 <a class="wa" id="wa" href="#" target="_blank" rel="noopener" aria-label="שיתוף בווטסאפ"><svg width="18" height="18" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.3a.5.5 0 0 0 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.4.8 3.2.7a2.8 2.8 0 0 0 1.8-1.3 2.3 2.3 0 0 0 .2-1.3c-.1-.1-.3-.2-.6-.3z"/></svg>שתף</a>
 <a class="stb" id="stb" href="https://sdotcams-spec.github.io/meteogram/stats.html" target="_blank" rel="noopener" aria-label="סטטיסטיקת שימוש"><svg width="16" height="16" viewBox="0 0 24 24" fill="#7dd3fc" aria-hidden="true"><rect x="3" y="12" width="4" height="9" rx="1"/><rect x="10" y="7" width="4" height="14" rx="1"/><rect x="17" y="3" width="4" height="18" rx="1"/></svg>סטטיסטיקה</a>
+<button class="stb" id="rbtn" type="button" aria-label="מכ&quot;ם גשם חי"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#7dd3fc" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" opacity=".45"/><circle cx="12" cy="12" r="5" opacity=".7"/><path d="M12 12 19 6"/><circle cx="12" cy="12" r="1.6" fill="#7dd3fc"/></svg>מכ"ם</button>
 <div class="search" id="search" hidden><input id="q" type="search" placeholder="הקלד שם יישוב…" autocomplete="off"><div class="res" id="res"></div></div>
 <div class="meta" id="meta"></div><div class="kpis" id="kpis"></div></div></header>
+<div class="rov" id="rov" hidden><div class="th2 rhd"><h2>מכ"ם גשם חי</h2><div class="rctl"><span id="rtime">טוען…</span><button id="rplay">❚❚</button><button id="rclose" aria-label="סגור">✕</button></div></div><div class="radar" id="radar"><div class="rload">המפה תיטען בעוד רגע…</div></div><input class="rslide" type="range" id="rslide" min="0" max="12" value="12" aria-label="זמן במכ&quot;ם"><p class="note">השעתיים האחרונות, תמונה כל 10 דקות. הנקודה האדומה = היישוב שבחרת. מקור: RainViewer.</p></div>
+
 <div class="inst" id="inst" hidden><img src="https://sdotcams-spec.github.io/meteogram/icons/icon-192.png" alt="" width="44" height="44"><div class="it"><b id="instT">התקן את MeteoGram</b><span id="instS">פתיחה מהירה מהמסך הראשי, בלי דפדפן</span></div><a class="ib" id="instB" href="#">התקן</a><button class="ix" id="instX" aria-label="סגור">✕</button></div>
 <div class="wrap"><p class="err" id="errbox" hidden></p><div class="warnbox" id="warn" hidden></div>
 <div class="panel"><h2>מודלים להצגה</h2><div class="chips" id="chips"></div></div>
@@ -203,8 +211,7 @@ header{padding-top:calc(22px + env(safe-area-inset-top))}
 <div class="hint" id="hint">‹ גלול את הגרף לצדדים כדי לראות את כל הימים ›</div>
 <div class="legend"><span><b style="background:#fff;box-shadow:0 2px 0 #38bdf8"></b>ממוצע המודלים ליום (מ"מ)</span><span><b style="background:linear-gradient(90deg,#60a5fa,#f87171,#4ade80);height:8px;opacity:.6"></b>עמודות: כל מודל</span><span><b style="background:linear-gradient(90deg,#fb923c,#f43f5e)"></b>טמפ' מקסימום</span><span><b style="background:#38bdf8"></b>טמפ' מינימום</span><span><b style="background:none;width:auto;height:auto;color:#7dd3fc;font-size:11px">70%</b>סיכוי לגשם</span><span>הפס התחתון: כמה מודלים צופים גשם</span><span>💨 רוח חזקה (משבים 55+ קמ"ש)</span><span><b style="background:repeating-linear-gradient(90deg,#8fb0d3 0 3px,transparent 3px 6px)"></b>מעבר לקו: תחזית פחות ודאית</span></div>
 <div class="day" id="daybox"><div class="dnav"><button id="dPrev" aria-label="היום הקודם">‹</button><div class="dots" id="dpos"></div><button id="dNext" aria-label="היום הבא">›</button></div><div class="days" id="day"></div></div></div>
-<div class="panel" id="hpanel"><h2>גשם לפי שעות · היום ומחר</h2><p class="hsum" id="hsum"></p><div class="figscroll" id="hfs"><div class="hfig" id="hfig"><svg id="hsvg"></svg></div></div><p class="note" id="hinfo"></p></div>
-<div class="panel" id="rpanel"><div class="th2"><h2>מכ"ם גשם חי</h2><div class="rctl"><span id="rtime">טוען…</span><button id="rplay">❚❚</button></div></div><div class="radar" id="radar"><div class="rload">המפה תיטען בעוד רגע…</div></div><input class="rslide" type="range" id="rslide" min="0" max="12" value="12" aria-label="זמן במכ&quot;ם"><p class="note">השעתיים האחרונות, תמונה כל 10 דקות. הנקודה האדומה = היישוב שבחרת. מקור: RainViewer.</p></div>
+<div class="panel" id="hpanel"><h2 id="htitle">גשם לפי שעות</h2><p class="hsum" id="hsum"></p><div class="figscroll" id="hfs"><div class="hfig" id="hfig"><svg id="hsvg"></svg></div></div><p class="note" id="hinfo"></p></div>
 <div class="panel"><div class="th2"><h2>גשם לפי מודל <small>(מ"מ)</small></h2><div class="seg" id="seg"><button data-m="cum" class="on">מצטבר</button><button data-m="day">יומי</button></div></div>
 <p class="note" id="tnote" style="margin:0 0 8px"></p><div class="scroll"><table id="tbl"></table></div>
 <p class="note">לחיצה על יום בגרף או בטבלה מציגה את הפירוט שלו. מקור: Open-Meteo.</p></div>
@@ -243,7 +250,7 @@ function setData(d){
   $('meta').textContent=S.length+' מודלים · '+N+' ימים · עודכן '+d.updated;
   $('ftitle').innerHTML='תחזית ל־'+N+' ימים';
   $('fig').style.minWidth=(N*46+38)+'px';
-  $('fs').scrollLeft=0;hScrolled=false;
+  $('fs').scrollLeft=0;
   render();rPlace();
 }
 function loadPlace(pl){
@@ -553,7 +560,7 @@ function draw(){
 var lock=null,lockT,scT;
 // מסמן יום בגרף ובטבלה, ומזיז את הגרף כך שהיום ייראה
 function mark(i){
-  selDay=i;var hl=$('hl');if(hl)hl.setAttribute('x',G.L+i*G.cw);
+  var ch=selDay!==i;selDay=i;if(ch)hourly();var hl=$('hl');if(hl)hl.setAttribute('x',G.L+i*G.cw);
   markRow();
   var p=$('dpos');if(p){var ds=p.children;for(var k=0;k<ds.length;k++)ds[k].className=k===i?'on':(k>=REL?'far':'');}
   $('dPrev').disabled=i<=0;$('dNext').disabled=i>=N-1;
@@ -642,32 +649,37 @@ function warn(A){
 }
 $('warn').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;pick(+b.dataset.i);$('fs').scrollIntoView({behavior:'smooth',block:'center'});});
 
-// ---- גשם לפי שעות: היום ומחר ----
-var hScrolled=false,hData=null;
+// ---- גשם לפי שעות ליום שנבחר ----
+var hData=null;
 function nowKey(){var p={};new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Jerusalem',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',hour12:false}).formatToParts(new Date()).forEach(function(x){p[x.type]=x.value;});return p.year+'-'+p.month+'-'+p.day+'T'+(p.hour==='24'?'00':p.hour);}
-function hDay(Hs,k){return Hs[k].slice(0,10)===Hs[0].slice(0,10)?'היום':'מחר';}
 function hourly(){
   var hp=$('hpanel'),A=D?act():[],Hs=(D&&D.hours)||[];
   if(!Hs.length||!A.length){hp.hidden=true;return;}
+  var day=D.days[selDay],idx=[];
+  for(var k=0;k<Hs.length;k++)if(Hs[k].slice(0,10)===day)idx.push(k);
+  $('htitle').textContent='גשם לפי שעות · '+dl(selDay)+(selDay>1?'':' '+dm(selDay));
   hp.hidden=false;
-  var n=Math.min(48,Hs.length),mm=[],pr=[];
-  for(var h=0;h<n;h++){mm.push(avgOf('hp',h,A));pr.push(avgOf('hq',h,A));}
-  var nk=nowKey(),now=0;for(var k=0;k<n;k++)if(Hs[k].slice(0,13)===nk)now=k;
-  hData={Hs:Hs,mm:mm,pr:pr,n:n};
+  var n=idx.length,mm=idx.map(function(k){return avgOf('hp',k,A);}),pr=idx.map(function(k){return avgOf('hq',k,A);});
+  if(!n||!mm.some(ok)){$('hsum').innerHTML='אין תחזית לפי שעות ליום הזה (המודלים שנבחרו לא מגיעים אליו).';$('hsvg').innerHTML='';$('hinfo').textContent='';hData=null;return;}
+  // "עכשיו" רק כשהיום הנבחר הוא היום
+  var nk=nowKey(),now=-1;idx.forEach(function(k,j){if(Hs[k].slice(0,13)===nk)now=j;});
+  var from=Math.max(now,0),hr=function(j){return Hs[idx[j]].slice(11,16);};
+  hData={Hs:Hs,idx:idx,mm:mm,pr:pr};
   // משפט סיכום: מתי מתחיל הגשם ומתי ייפסק
-  var wet=function(k){return (mm[k]||0)>=0.1;},at=function(k){return hDay(Hs,k)+' בסביבות '+Hs[k].slice(11,16);};
-  var s,tot=0;for(var t=now;t<Math.min(n,now+24);t++)tot+=mm[t]||0;
-  if(wet(now)){var e=now;while(e<n&&wet(e))e++;s='🌧️ <b>צפוי לרדת גשם עכשיו</b>'+(e<n?' · ייפסק '+at(e):' · ונמשך עד סוף מחר');}
+  var wet=function(j){return (mm[j]||0)>=0.1;},s;
+  var mxp=function(a,b){return Math.max.apply(null,pr.slice(a,b).filter(ok).concat([0]));};
+  if(now>=0&&wet(now)){var e=now;while(e<n&&wet(e))e++;s='🌧️ <b>צפוי לרדת גשם עכשיו</b>'+(e<n?' · ייפסק בסביבות '+hr(e):' · ונמשך עד חצות');}
   else{
-    var b=now;while(b<n&&!wet(b))b++;
-    if(b>=n)s='☀️ <b>לא צפוי גשם עד סוף מחר</b>';
-    else{var e2=b;while(e2<n&&wet(e2))e2++;var mx=Math.max.apply(null,pr.slice(b,e2).filter(ok).concat([0]));
-      s='🌧️ הגשם צפוי להתחיל <b>'+at(b)+'</b>'+(e2<n?' ולהיפסק '+at(e2):'')+(mx?' · סיכוי '+Math.round(mx)+'%':'');}
+    var b=from;while(b<n&&!wet(b))b++;
+    if(b>=n)s='☀️ <b>לא צפוי גשם'+(now>=0?' עד סוף היום':' ביום הזה')+'</b>';
+    else{var e2=b;while(e2<n&&wet(e2))e2++;var m=mxp(b,e2);
+      s=(b===0&&now<0?'🌧️ <b>יורד גשם כבר מחצות</b>':'🌧️ הגשם צפוי להתחיל <b>בסביבות '+hr(b)+'</b>')+(e2<n?' ולהיפסק בסביבות '+hr(e2):' ולהימשך עד חצות')+(m?' · סיכוי '+Math.round(m)+'%':'');}
   }
-  if(tot>=0.1)s+='<span class="hs2">ב־24 השעות הקרובות: '+f(tot)+' מ"מ (ממוצע המודלים)</span>';
+  var tot=0;mm.forEach(function(v){tot+=v||0;});
+  if(tot>=0.1)s+='<span class="hs2">סה"כ ביום הזה: '+f(tot)+' מ"מ (ממוצע המודלים, לפי שעות)</span>';
   $('hsum').innerHTML=s;
   // הגרף: עמודות מ"מ לכל שעה + פס סיכוי לגשם מתחתיו
-  var fs=$('hfs'),W=Math.max(fs.clientWidth-32,n*15+38);$('hfig').style.width=W+'px';
+  var fs=$('hfs'),W=Math.max(fs.clientWidth-32,n*13+38);$('hfig').style.width=W+'px';
   var Lx=30,cw=(W-Lx-8)/n,top=24,base=128,sy=140,ly=172;
   var m0=Math.max.apply(null,mm.filter(ok).concat([0])),ymax=m0<=1?1:m0<=2?2:m0<=5?5:Math.ceil(m0/5)*5;
   var y=function(v){return base-(v/ymax)*(base-top);},o='';
@@ -680,25 +692,19 @@ function hourly(){
     if(ok(p))o+='<rect x="'+x.toFixed(1)+'" y="'+sy+'" width="'+(cw+.3).toFixed(1)+'" height="14" fill="#38bdf8" opacity="'+((past?.4:1)*(0.05+p/100*0.85)).toFixed(2)+'"/>';
     if(q%3===0){
       if(ok(p)&&p>=10)o+='<text x="'+(x+cw*1.5)+'" y="'+(sy+10.5)+'" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">'+Math.round(p)+'%</text>';
-      o+='<text x="'+(x+cw/2)+'" y="'+ly+'" text-anchor="middle" font-size="10.5" fill="'+(past?'#3f5673':'#8fb0d3')+'">'+Hs[q].slice(11,13)+'</text>';
-    }
-    if(q===0||Hs[q].slice(11,13)==='00'){
-      if(q)o+='<line x1="'+x+'" x2="'+x+'" y1="'+(top-6)+'" y2="'+(ly+16)+'" stroke="#8fb0d3" stroke-dasharray="3 4" opacity=".6"/>';
-      o+='<text x="'+(x+3)+'" y="'+(ly+17)+'" font-size="11.5" font-weight="700" fill="#e6eef8">'+hDay(Hs,q)+'</text>';
+      o+='<text x="'+(x+cw/2)+'" y="'+ly+'" text-anchor="middle" font-size="10.5" fill="'+(past?'#3f5673':'#8fb0d3')+'">'+hr(q).slice(0,2)+'</text>';
     }
   }
   o+='<text x="'+(Lx-5)+'" y="'+(sy+10.5)+'" text-anchor="end" font-size="9.5" fill="#5c7391">%</text>';
-  var nx=Lx+now*cw;
-  o+='<line x1="'+nx+'" x2="'+nx+'" y1="'+(top-10)+'" y2="'+(sy+14)+'" stroke="#fb923c" stroke-width="2"/><text x="'+(nx+4)+'" y="'+(top-2)+'" font-size="10.5" font-weight="700" fill="#fb923c">עכשיו</text>';
+  if(now>=0){var nx=Lx+now*cw;o+='<line x1="'+nx+'" x2="'+nx+'" y1="'+(top-10)+'" y2="'+(sy+14)+'" stroke="#fb923c" stroke-width="2"/><text x="'+(nx+4)+'" y="'+(top-2)+'" font-size="10.5" font-weight="700" fill="#fb923c">עכשיו</text>';}
   for(var r=0;r<n;r++)o+='<rect class="hh" data-h="'+r+'" x="'+(Lx+r*cw)+'" y="0" width="'+cw+'" height="190" fill="transparent" style="cursor:pointer"/>';
   $('hsvg').innerHTML=o;
-  $('hinfo').textContent='לחיצה על שעה מציגה את הפירוט שלה. הפס התחתון: סיכוי לגשם (כהה = סיכוי גבוה).';
-  if(!hScrolled){hScrolled=true;fs.scrollLeft=nx>fs.clientWidth*.6?nx-120:0;}
+  $('hinfo').textContent='לחיצה על שעה מציגה את הפירוט שלה. הפס התחתון: סיכוי לגשם (כהה = סיכוי גבוה). בחירת יום אחר בגרף למעלה מחליפה את התצוגה.';
 }
 $('hsvg').addEventListener('click',function(e){
-  var t=e.target.closest('.hh');if(!t||!hData)return;var h=+t.dataset.h,d=hData,hl=$('hhl');
+  var t=e.target.closest('.hh');if(!t||!hData)return;var j=+t.dataset.h,d=hData,hl=$('hhl');
   hl.setAttribute('x',t.getAttribute('x'));hl.setAttribute('opacity','.18');
-  $('hinfo').innerHTML='<b>'+hDay(d.Hs,h)+' '+d.Hs[h].slice(11,16)+'</b> · '+f(d.mm[h])+' מ"מ · סיכוי לגשם '+(ok(d.pr[h])?Math.round(d.pr[h])+'%':'לא ידוע');
+  $('hinfo').innerHTML='<b>'+esc(dl(selDay))+' '+d.Hs[d.idx[j]].slice(11,16)+'</b> · '+f(d.mm[j])+' מ"מ · סיכוי לגשם '+(ok(d.pr[j])?Math.round(d.pr[j])+'%':'לא ידוע');
 });
 
 // ---- מכ"ם גשם חי (RainViewer): השעתיים האחרונות, כל 10 דקות ----
@@ -730,7 +736,7 @@ function rInit(){
   LF.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',{maxZoom:16,attribution:'מפה: Esri · מכ"ם: RainViewer'}).addTo(R.map);
   LF.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}',{maxZoom:16,pane:'lbl'}).addTo(R.map);
   R.mk=LF.circleMarker(c,{radius:6,color:'#fff',weight:2,fillColor:'#f87171',fillOpacity:1,pane:'lbl'}).addTo(R.map);
-  rFrames();setInterval(rFrames,10*60*1000);
+  rFrames();setInterval(function(){if(R.vis)rFrames();},10*60*1000);
 }
 function rPlace(){if(R.map&&D){R.map.setView([D.lat,D.lon],R.map.getZoom());R.mk.setLatLng([D.lat,D.lon]);}}
 function rLoad(){
@@ -744,8 +750,17 @@ $('rslide').addEventListener('input',function(){R.play=false;rBtn();clearTimeout
 document.addEventListener('visibilitychange',rTick);
 rBtn();
 // המפה נטענת רק כשמגיעים אליה בגלילה – חוסך נתונים וזמן טעינה
-if(window.IntersectionObserver)new IntersectionObserver(function(es){R.vis=es[0].isIntersecting;if(R.vis&&!R.map)rLoad();rTick();},{rootMargin:'200px'}).observe($('rpanel'));
-else{R.vis=true;rLoad();}
+function rOpen(){
+  $('rov').hidden=false;document.body.style.overflow='hidden';R.vis=true;
+  if(location.hash!=='#radar')history.pushState({radar:1},'','#radar');
+  if(!R.map)rLoad();else{R.map.invalidateSize();rPlace();rFrames();}
+  track('radar','פתיחת מכ"ם',true);
+}
+function rHide(){$('rov').hidden=true;document.body.style.overflow='';R.vis=false;clearTimeout(R.t);}
+$('rbtn').addEventListener('click',rOpen);
+$('rclose').addEventListener('click',function(){if(location.hash==='#radar')history.back();else rHide();});
+window.addEventListener('popstate',function(){if(location.hash!=='#radar')rHide();});
+document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!$('rov').hidden)$('rclose').click();});
 
 function render(){var A=act();chips();kpis(A);warn(A);draw();table();hourly();}
 var lw=0,ro=new ResizeObserver(function(){var w=$('svg').clientWidth;if(w!==lw){lw=w;draw();if(D)hourly();}});ro.observe($('svg'));
