@@ -18,12 +18,12 @@ var MODELS=[["ecmwf_ifs025","אירופי","ECMWF","#60a5fa",true,"ecmwf_ifs025"
 function now(){var p={};new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Jerusalem',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}).formatToParts(new Date()).forEach(function(x){p[x.type]=x.value;});return p.day+'/'+p.month+'/'+p.year+' '+p.hour+':'+p.minute;}
 var api={
   getForecast:function(lat,lon,name){
-    var url='https://api.open-meteo.com/v1/forecast?latitude='+lat+'&longitude='+lon+'&daily=precipitation_sum,temperature_2m_max,temperature_2m_min&models='+MODELS.map(function(m){return m[0];}).join(',')+'&timezone=Asia%2FJerusalem&forecast_days='+DAYS;
+    var url='https://api.open-meteo.com/v1/forecast?latitude='+lat+'&longitude='+lon+'&daily=precipitation_sum,temperature_2m_max,temperature_2m_min,weather_code&models='+MODELS.map(function(m){return m[0];}).join(',')+'&timezone=Asia%2FJerusalem&forecast_days='+DAYS;
     // מתי כל מודל פרסם ריצה חדשה – במקביל לתחזית; כישלון לא מפיל את הדף
     var metas=Promise.all(MODELS.map(function(m){return fetch("https://api.open-meteo.com/data/{id}/static/meta.json".replace('{id}',m[5])).then(function(r){return r.ok?r.json():null;}).then(function(j){return j?{run:j.last_run_initialisation_time,upd:j.last_run_availability_time}:null;},function(){return null;});}));
     return fetch(url).then(function(r){if(!r.ok)return {place:name,days:[],series:[],rel:REL,err:'שירות התחזיות החזיר שגיאה '+r.status};return Promise.all([r.json(),metas]).then(function(x){
       var j=x[0],meta=x[1],dd=j.daily||{};
-      return {place:name,lat:lat,lon:lon,days:dd.time||[],rel:REL,err:'',updated:now(),series:MODELS.map(function(m,k){return {name:m[1],code:m[2],color:m[3],def:m[4],meta:meta[k],p:dd['precipitation_sum_'+m[0]]||[],tx:dd['temperature_2m_max_'+m[0]]||[],tn:dd['temperature_2m_min_'+m[0]]||[]};}).filter(function(s){return s.p.some(function(v){return v!==null;});})};
+      return {place:name,lat:lat,lon:lon,days:dd.time||[],rel:REL,err:'',updated:now(),series:MODELS.map(function(m,k){return {name:m[1],code:m[2],color:m[3],def:m[4],meta:meta[k],p:dd['precipitation_sum_'+m[0]]||[],tx:dd['temperature_2m_max_'+m[0]]||[],tn:dd['temperature_2m_min_'+m[0]]||[],wc:dd['weather_code_'+m[0]]||[]};}).filter(function(s){return s.p.some(function(v){return v!==null;});})};
     });});
   },
   searchPlaces:function(q){
@@ -94,6 +94,7 @@ h2 small{font-weight:400;color:#7d93ad;font-size:12.5px;margin-right:6px}
 .figscroll{overflow-x:auto;direction:ltr;margin:0 -16px;padding:0 16px;-webkit-overflow-scrolling:touch;scrollbar-width:thin;scrollbar-color:#2a3f5c transparent}
 .fig{position:relative;height:440px}
 .fig svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.fig canvas{position:absolute;left:0;top:0;width:100%;pointer-events:none;border-radius:10px 10px 0 0}
 .hint{display:none;font-size:12.5px;color:#7d93ad;text-align:center;margin-top:4px}
 .hint.show{display:block}
 .legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12.5px;color:#8fb0d3;margin-top:8px}
@@ -178,7 +179,7 @@ header{padding-top:calc(22px + env(safe-area-inset-top))}
 <div class="wrap"><p class="err" id="errbox" hidden></p>
 <div class="panel"><h2>מודלים להצגה</h2><div class="chips" id="chips"></div></div>
 <div class="panel"><h2 id="ftitle"></h2>
-<div class="figscroll" id="fs"><div class="fig" id="fig"><svg id="svg"></svg></div></div>
+<div class="figscroll" id="fs"><div class="fig" id="fig"><canvas id="sky" aria-hidden="true"></canvas><svg id="svg"></svg></div></div>
 <div class="hint" id="hint">‹ גלול את הגרף לצדדים כדי לראות את כל הימים ›</div>
 <div class="legend"><span><b style="background:#fff;box-shadow:0 2px 0 #38bdf8"></b>ממוצע המודלים ליום (מ"מ)</span><span><b style="background:linear-gradient(90deg,#60a5fa,#f87171,#4ade80);height:8px;opacity:.6"></b>עמודות: כל מודל</span><span><b style="background:linear-gradient(90deg,#fb923c,#f43f5e)"></b>טמפ' מקסימום</span><span><b style="background:#38bdf8"></b>טמפ' מינימום</span><span>הפס התחתון: כמה מודלים צופים גשם</span><span><b style="background:repeating-linear-gradient(90deg,#8fb0d3 0 3px,transparent 3px 6px)"></b>מעבר לקו: תחזית פחות ודאית</span></div>
 <div class="day" id="daybox"><div class="dnav"><button id="dPrev" aria-label="היום הקודם">‹</button><div class="dots" id="dpos"></div><button id="dNext" aria-label="היום הבא">›</button></div><div class="days" id="day"></div></div></div>
@@ -346,11 +347,120 @@ function icon(cx,cy,mm,s){
   return o+'</g>';
 }
 
+// ---- שמיים מונפשים מאחורי החלק העליון של הגרף (עננים, גשם וברקים לפי התחזית של כל יום) ----
+var Sky=(function(){
+  var cv=$('sky'),ctx=cv.getContext('2d'),fs=$('fs');
+  var RM=!!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches);
+  // לכל רמה: צבע שמיים, ענן (צבע, שקיפות, כמות), טיפות (צפיפות, מהירות, אורך, שקיפות, זווית)
+  var LV=[
+    {sky:'18,58,102',sa:.55,cc:'226,236,248',ca:.22,cn:1,dn:0,dv:0,dl:0,da:0,sl:0},
+    {sky:'34,56,82',sa:.6,cc:'196,210,226',ca:.34,cn:2,dn:.12,dv:150,dl:7,da:.45,sl:.06},
+    {sky:'24,38,58',sa:.7,cc:'132,148,170',ca:.5,cn:3,dn:.3,dv:240,dl:10,da:.55,sl:.14},
+    {sky:'14,22,36',sa:.8,cc:'92,106,128',ca:.66,cn:4,dn:.55,dv:380,dl:14,da:.6,sl:.3}
+  ];
+  var cols=[],L=0,cw=0,W=0,H=0,dpr=1,bg=null,raf=0,last=0,seen=true,sprites={};
+  // ענן רך: כמה "נשיפות" עם מעבר הדרגתי לשקוף, מצויר פעם אחת ונשמר
+  function sprite(c,a){
+    var k=c+a;if(sprites[k])return sprites[k];
+    var s=document.createElement('canvas');s.width=180;s.height=90;var g=s.getContext('2d');
+    [[44,56,26],[78,42,32],[114,48,28],[142,58,20],[64,64,24],[104,66,24]].forEach(function(p){
+      var r=g.createRadialGradient(p[0],p[1],0,p[0],p[1],p[2]);
+      r.addColorStop(0,'rgba('+c+','+a+')');r.addColorStop(.55,'rgba('+c+','+(a*.6)+')');r.addColorStop(1,'rgba('+c+',0)');
+      g.fillStyle=r;g.beginPath();g.arc(p[0],p[1],p[2],0,7);g.fill();
+    });
+    return sprites[k]=s;
+  }
+  function rnd(a,b){return a+Math.random()*(b-a);}
+  function set(l,w,fw,h,days){
+    stop();L=l;cw=w;W=fw;H=h;
+    if(!days.length||!W){cv.width=cv.height=0;cols=[];return;}
+    dpr=Math.min(window.devicePixelRatio||1,2);if(W*dpr>8000)dpr=8000/W;
+    cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);cv.style.height=H+'px';
+    cols=days.map(function(d,i){
+      var c={lv:d.lv,st:d.st,x0:L+i*cw,clouds:[],drops:[],nx:rnd(1,5),fl:-9,bolt:null};
+      if(d.lv<0)return c;
+      var p=LV[d.lv],sc=Math.max(.45,Math.min(cw/150,.8));
+      for(var k=0;k<p.cn;k++)c.clouds.push({x:rnd(0,cw+180*sc),y:rnd(-6,d.lv?26:30)+k*6,s:sc*rnd(.8,1.15),v:rnd(3,7)*(d.lv?1.4:1)});
+      var n=Math.round(p.dn*cw);
+      for(var j=0;j<n;j++)c.drops.push({x:rnd(0,cw),y:rnd(0,H),v:p.dv*rnd(.8,1.2)});
+      return c;
+    });
+    // רקע קבוע לכל יום: שמיים בצבע לפי העוצמה, שנעלמים בהדרגה כלפי מטה
+    bg=document.createElement('canvas');bg.width=cv.width;bg.height=cv.height;
+    var g=bg.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);
+    cols.forEach(function(c){
+      if(c.lv<0)return;var p=LV[c.lv],gr=g.createLinearGradient(0,0,0,H);
+      gr.addColorStop(0,'rgba('+p.sky+','+p.sa+')');gr.addColorStop(.6,'rgba('+p.sky+','+(p.sa*.5)+')');gr.addColorStop(1,'rgba('+p.sky+',0)');
+      g.fillStyle=gr;g.fillRect(c.x0,0,cw,H);
+    });
+    frame(performance.now());start();
+  }
+  function bolt(c){
+    var x=rnd(cw*.25,cw*.75),y=14,pts=[[x,y]];
+    while(y<H*.72){y+=rnd(8,14);x+=rnd(-7,7);pts.push([Math.max(4,Math.min(cw-4,x)),y]);}
+    return pts;
+  }
+  function frame(now){
+    var t=now/1000;
+    ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,cv.width,cv.height);
+    if(!cols.length)return;
+    ctx.drawImage(bg,0,0);ctx.setTransform(dpr,0,0,dpr,0,0);
+    // מציירים רק את הימים שנראים כרגע על המסך
+    var v0=fs.scrollLeft-cw,v1=fs.scrollLeft+fs.clientWidth+cw;
+    cols.forEach(function(c){
+      if(c.lv<0||(!RM&&(c.x0+cw<v0||c.x0>v1)))return;
+      var p=LV[c.lv];
+      ctx.save();ctx.beginPath();ctx.rect(c.x0,0,cw,H);ctx.clip();ctx.translate(c.x0,0);
+      // ברק: הבהוב עדין של הרקע + קו מזגזג קצר
+      if(c.st&&!RM){
+        if(t>c.nx){c.fl=t;c.bolt=bolt(c);c.nx=t+rnd(3,7);}
+        var e=t-c.fl;
+        if(e<.6){
+          var a=.16*Math.exp(-e*9)+(e>.12?.09*Math.exp(-(e-.12)*12):0);
+          ctx.fillStyle='rgba(225,235,255,'+a.toFixed(3)+')';ctx.fillRect(0,0,cw,H);
+          if(e<.22&&c.bolt){
+            var ba=1-e/.22;ctx.lineJoin='round';
+            ctx.beginPath();c.bolt.forEach(function(q,k){k?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]);});
+            ctx.strokeStyle='rgba(180,200,255,'+(.35*ba)+')';ctx.lineWidth=4;ctx.stroke();
+            ctx.strokeStyle='rgba(255,255,255,'+(.85*ba)+')';ctx.lineWidth=1.4;ctx.stroke();
+          }
+        }
+      }
+      // גשם: קווים קצרים באלכסון קל, נופלים ומתחילים שוב מלמעלה
+      if(c.drops.length){
+        ctx.beginPath();
+        c.drops.forEach(function(d){
+          var y=RM?d.y:(d.y+t*d.v)%(H+20)-10,x=((d.x+p.sl*y)%cw+cw)%cw;
+          ctx.moveTo(x-p.sl*p.dl,y-p.dl);ctx.lineTo(x,y);
+        });
+        ctx.strokeStyle='rgba(147,197,253,'+p.da+')';ctx.lineWidth=1.1;ctx.lineCap='round';ctx.stroke();
+      }
+      // עננים שזזים לאט לרוחב
+      var sp=sprite(p.cc,p.ca);
+      c.clouds.forEach(function(k){
+        var w=180*k.s,span=cw+w,x=((k.x+(RM?0:t*k.v))%span)-w;
+        ctx.drawImage(sp,x,k.y,w,90*k.s);
+      });
+      ctx.restore();
+    });
+  }
+  function loop(now){
+    raf=requestAnimationFrame(loop);
+    if(now-last<33)return; // בערך 30 תמונות בשנייה – חלק וחוסך סוללה
+    last=now;frame(now);
+  }
+  function start(){if(!RM&&!raf&&cols.length&&seen&&!document.hidden)raf=requestAnimationFrame(loop);}
+  function stop(){if(raf)cancelAnimationFrame(raf);raf=0;}
+  document.addEventListener('visibilitychange',function(){document.hidden?stop():start();});
+  if(window.IntersectionObserver)new IntersectionObserver(function(es){seen=es[0].isIntersecting;seen?start():stop();}).observe(fs);
+  return {set:set};
+})();
+
 var G={};
 function draw(){
   var svg=$('svg'),W=svg.clientWidth,H=svg.clientHeight,A=act(),fs=$('fs');
   $('hint').className='hint'+(fs.scrollWidth>fs.clientWidth+4?' show':'');
-  if(!A.length){G={};svg.innerHTML='<text x="'+Math.min(W,fs.clientWidth)/2+'" y="'+H/2+'" text-anchor="middle" fill="#7d93ad" font-size="15">'+(D?'בחר לפחות מודל אחד':'טוען תחזית…')+'</text>';showDay();return;}
+  if(!A.length){G={};Sky.set(0,0,0,0,[]);svg.innerHTML='<text x="'+Math.min(W,fs.clientWidth)/2+'" y="'+H/2+'" text-anchor="middle" fill="#7d93ad" font-size="15">'+(D?'בחר לפחות מודל אחד':'טוען תחזית…')+'</text>';showDay();return;}
   var L=W<700?30:40,R=W<700?8:14,cw=(W-L-R)/N,nr=cw<58,cx=function(i){return L+i*cw+cw/2;};
   var iy=24,tT=52,tB=nr?128:140,pT=tB+40,pB=H-64,aY=H-54,lY=H-26;
   var av=avgs(A);
@@ -376,8 +486,8 @@ function draw(){
     o+='<path d="'+smooth(top)+'" fill="none" stroke="url(#tl)" stroke-width="2.6" filter="url(#gl)"/><path d="'+smooth(bot)+'" fill="none" stroke="#38bdf8" stroke-width="2.6" filter="url(#gl)"/>';
   }
   for(var m=0;m<N;m++){
-    if(ok(tx[m])){o+='<circle cx="'+cx(m)+'" cy="'+ty(tx[m])+'" r="3.2" fill="#07111f" stroke="#f43f5e" stroke-width="2"/><text x="'+cx(m)+'" y="'+(ty(tx[m])-8)+'" text-anchor="middle" font-size="12" font-weight="700" fill="#fda4af">'+Math.round(tx[m])+'°</text>';}
-    if(ok(tn[m])){o+='<circle cx="'+cx(m)+'" cy="'+ty(tn[m])+'" r="3.2" fill="#07111f" stroke="#38bdf8" stroke-width="2"/><text x="'+cx(m)+'" y="'+(ty(tn[m])+17)+'" text-anchor="middle" font-size="12" font-weight="700" fill="#7dd3fc">'+Math.round(tn[m])+'°</text>';}
+    if(ok(tx[m])){o+='<circle cx="'+cx(m)+'" cy="'+ty(tx[m])+'" r="3.2" fill="#07111f" stroke="#f43f5e" stroke-width="2"/><text x="'+cx(m)+'" y="'+(ty(tx[m])-8)+'" text-anchor="middle" font-size="12" font-weight="700" fill="#fda4af" stroke="#07111f" stroke-width="3" paint-order="stroke">'+Math.round(tx[m])+'°</text>';}
+    if(ok(tn[m])){o+='<circle cx="'+cx(m)+'" cy="'+ty(tn[m])+'" r="3.2" fill="#07111f" stroke="#38bdf8" stroke-width="2"/><text x="'+cx(m)+'" y="'+(ty(tn[m])+17)+'" text-anchor="middle" font-size="12" font-weight="700" fill="#7dd3fc" stroke="#07111f" stroke-width="3" paint-order="stroke">'+Math.round(tn[m])+'°</text>';}
   }
   for(var g=0;g<=ymax;g+=step){var y=py(g);o+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y+'" y2="'+y+'" stroke="#1f3552" stroke-dasharray="'+(g?'2 4':'0')+'"/><text x="'+(L-6)+'" y="'+(y+4)+'" text-anchor="end" font-size="11" fill="#5c7391">'+g+'</text>';}
   o+='<text x="'+(L-6)+'" y="'+(pT-12)+'" text-anchor="end" font-size="10.5" fill="#5c7391">mm</text>';
@@ -405,6 +515,12 @@ function draw(){
     o+='<rect class="hit" data-i="'+q+'" x="'+(L+q*cw)+'" y="0" width="'+cw+'" height="'+H+'" fill="transparent" style="cursor:pointer"/>';
   }
   svg.innerHTML=o;anim=false;
+  // שמיים לכל יום: עוצמה לפי ממוצע המודלים, ברקים אם לפחות מודל אחד צופה סופת רעמים
+  Sky.set(L,cw,W,tB+30,av.map(function(v,i){
+    var st=A.some(function(s){var c=s.wc&&s.wc[i];return c===95||c===96||c===99;});
+    var lv=!ok(v)?-1:v<0.2?0:v<5?1:v<15?2:3;
+    return {lv:st?3:lv,st:st};
+  }));
   G={L:L,cw:cw,A:A,av:av,tx:tx,tn:tn};
   showDay();
 }
