@@ -162,6 +162,10 @@ td.pp{color:#7dd3fc;font-weight:600}
 .rctl button{font:inherit;font-size:14px;width:38px;height:38px;border-radius:50%;border:1px solid #2a3f5c;background:#0e1c30;color:#e6eef8;cursor:pointer}
 .rslide{width:100%;margin:10px 0 0;accent-color:#38bdf8;direction:ltr}
 .leaflet-container{background:#0a1626;font:inherit}
+
+.ext{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px;font-size:13.5px;color:#8fb0d3}
+.ext a{display:inline-flex;align-items:center;min-height:36px;padding:4px 14px;border-radius:999px;border:1px solid #2a3f5c;background:#0e1c30;color:#e6eef8;text-decoration:none;font-weight:700;direction:ltr}
+.ext a:hover{border-color:#60a5fa}
 button.stb{font:inherit;font-weight:700;font-size:15px;cursor:pointer}
 .rov{position:fixed;inset:0;z-index:30;background:#07111f;display:flex;flex-direction:column;padding:calc(12px + env(safe-area-inset-top)) 12px calc(10px + env(safe-area-inset-bottom))}
 .rov[hidden]{display:none}
@@ -210,6 +214,7 @@ header{padding-top:calc(22px + env(safe-area-inset-top))}
 <div class="figscroll" id="fs"><div class="fig" id="fig"><canvas id="sky" aria-hidden="true"></canvas><svg id="svg"></svg></div></div>
 <div class="hint" id="hint">‹ גלול את הגרף לצדדים כדי לראות את כל הימים ›</div>
 <div class="legend"><span><b style="background:#fff;box-shadow:0 2px 0 #38bdf8"></b>ממוצע המודלים ליום (מ"מ)</span><span><b style="background:linear-gradient(90deg,#60a5fa,#f87171,#4ade80);height:8px;opacity:.6"></b>עמודות: כל מודל</span><span><b style="background:linear-gradient(90deg,#fb923c,#f43f5e)"></b>טמפ' מקסימום</span><span><b style="background:#38bdf8"></b>טמפ' מינימום</span><span><b style="background:none;width:auto;height:auto;color:#7dd3fc;font-size:11px">70%</b>סיכוי לגשם</span><span>הפס התחתון: כמה מודלים צופים גשם</span><span>💨 רוח חזקה (משבים 55+ קמ"ש)</span><span><b style="background:repeating-linear-gradient(90deg,#8fb0d3 0 3px,transparent 3px 6px)"></b>מעבר לקו: תחזית פחות ודאית</span></div>
+<div class="ext"><span>השווה באתרים אחרים:</span><a id="xFm" href="https://freemeteo.co.il/" target="_blank" rel="noopener">Freemeteo ↗</a><a id="xAcc" href="https://www.accuweather.com/he/" target="_blank" rel="noopener">AccuWeather ↗</a><a id="xFor" href="https://www.foreca.com/" target="_blank" rel="noopener">Foreca ↗</a></div>
 <div class="day" id="daybox"><div class="dnav"><button id="dPrev" aria-label="היום הקודם">‹</button><div class="dots" id="dpos"></div><button id="dNext" aria-label="היום הבא">›</button></div><div class="days" id="day"></div></div></div>
 <div class="panel" id="hpanel"><h2 id="htitle">גשם לפי שעות</h2><p class="hsum" id="hsum"></p><div class="figscroll" id="hfs"><div class="hfig" id="hfig"><svg id="hsvg"></svg></div></div><p class="note" id="hinfo"></p></div>
 <div class="panel"><div class="th2"><h2>גשם לפי מודל <small>(מ"מ)</small></h2><div class="seg" id="seg"><button data-m="cum" class="on">מצטבר</button><button data-m="day">יומי</button></div></div>
@@ -253,7 +258,7 @@ function setData(d){
   $('ftitle').innerHTML='תחזית ל־'+N+' ימים';
   $('fig').style.minWidth=(N*46+38)+'px';
   $('fs').scrollLeft=0;
-  render();rPlace();
+  render();rPlace();extLinks();
 }
 function loadPlace(pl){
   curId=pl.id||null;
@@ -765,6 +770,24 @@ $('rbtn').addEventListener('click',rOpen);
 $('rclose').addEventListener('click',function(){if(location.hash==='#radar')history.back();else rHide();});
 window.addEventListener('popstate',function(){if(location.hash!=='#radar')rHide();});
 document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!$('rov').hidden)$('rclose').click();});
+
+// ---- קיצורי דרך לאתרי תחזית אחרים, על אותו יישוב ----
+function slug(n){return String(n||'').normalize('NFD').split('').filter(function(c){return c.charCodeAt(0)<128;}).join('').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'');}
+function extLinks(){
+  if(!D)return;
+  var ll=(+D.lat).toFixed(3)+','+(+D.lon).toFixed(3),id=curId;
+  $('xAcc').href='https://www.accuweather.com/he/search-locations?query='+encodeURIComponent(ll);
+  $('xFor').href=id?'https://www.foreca.com/100'+id+'/'+(slug(D.place)||'place'):'https://www.foreca.com/';
+  $('xFm').href='https://freemeteo.co.il/?language=hebrew';
+  if(!id)return;
+  // ב־Freemeteo הכתובת כוללת את שם היישוב המקורי באנגלית
+  fetch('https://geocoding-api.open-meteo.com/v1/get?language=de&id='+id).then(function(r){return r.json();}).then(function(p){
+    if(id!==curId||!p||!p.name)return;var sl=slug(p.name);
+    if(sl)$('xFm').href='https://freemeteo.co.il/weather/'+sl+'/15-imeres/meteogramma/?gid='+id+'&language=hebrew&country=israel';
+    $('xFor').href='https://www.foreca.com/100'+id+'/'+sl;
+  }).catch(function(){});
+}
+['xFm','xAcc','xFor'].forEach(function(k){$(k).addEventListener('click',function(){track('ext/'+k,'מעבר לאתר אחר: '+k,true);});});
 
 function render(){var A=act();chips();kpis(A);warn(A);draw();table();hourly();}
 var lw=0,ro=new ResizeObserver(function(){var w=$('svg').clientWidth;if(w!==lw){lw=w;draw();if(D)hourly();}});ro.observe($('svg'));
