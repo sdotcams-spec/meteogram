@@ -246,7 +246,9 @@ function setData(d){
   for(var p=0;p<panels.length;p++)panels[p].hidden=bad;
   if(bad){$('warn').hidden=true;$('errbox').textContent=(d.err||'אין נתונים')+'. נסה שוב בעוד כמה דקות או בחר יישוב אחר.';$('kpis').innerHTML='';$('meta').textContent='';return;}
   D=d;S=d.series;N=d.days.length;REL=Math.min(d.rel||7,N);selDay=0;anim=true;
-  S.forEach(function(s){if(!(s.code in onMap))onMap[s.code]=s.def;});
+  // ברירת מחדל: רק מודלים שמגיעים ליותר מ־10 ימים (אם אין כאלה – לפי ההגדרה הקבועה)
+  var lng=S.some(function(s){return cnt(s)>10;});
+  S.forEach(function(s){if(!(s.code in onMap))onMap[s.code]=lng?cnt(s)>10:s.def;});
   $('meta').textContent=S.length+' מודלים · '+N+' ימים · עודכן '+d.updated;
   $('ftitle').innerHTML='תחזית ל־'+N+' ימים';
   $('fig').style.minWidth=(N*46+38)+'px';
@@ -549,8 +551,10 @@ function draw(){
   svg.innerHTML=o;anim=false;
   // שמיים לכל יום: עוצמה לפי ממוצע המודלים, ברקים אם לפחות מודל אחד צופה סופת רעמים
   Sky.set(L,cw,W,tB+30,av.map(function(v,i){
-    var st=A.some(function(s){var c=s.wc&&s.wc[i];return c===95||c===96||c===99;});
-    var lv=!ok(v)?-1:v<0.2?0:v<5?1:v<15?2:3;
+    // גשם וברקים מונפשים רק כשהסיכוי לגשם מעל 50% (אם אין נתון סיכוי – לפי הכמות)
+    var pp=avgOf('pp',i,A),likely=!ok(pp)||pp>50;
+    var st=likely&&A.some(function(s){var c=s.wc&&s.wc[i];return c===95||c===96||c===99;});
+    var lv=!ok(v)?-1:(!likely||v<0.2)?0:v<5?1:v<15?2:3;
     return {lv:st?3:lv,st:st};
   }));
   G={L:L,cw:cw,A:A,av:av,tx:tx,tn:tn};
